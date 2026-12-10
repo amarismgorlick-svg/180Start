@@ -36,11 +36,17 @@ Result:      Rejected. It recreated pacmans whole grid with collectibles when I 
 Verified by: Ran java Main.java, watched the window. I saw
 Went wrong:  nothing
 
-### Entry 2 — <Grid + Character renders>
-Prompt(s):   ""
-Result:      Rejected. It recreated pacmans whole grid with collectibles when I meant for just the grid layout of walls and walkable space. Re-prompted: "The grid is pacman style in the way that it plays, with walls and places to walk without escaping out of frame. But there are no collectables or doors yet. So only walkable empty floor and wall." Second diff: ACCEPTED; the agent used my specifications to recreate the grid with only two floor types.
+### Entry 2 — <Character renders>
+Prompt(s):   "in Main.java map pass pixel coordinates from 'R' in GameGrid into PixelSprite("RA.png", ). Dont add movement yet"
+Result:      Accepted. It created helper methods in GameGrid to compute the locations of a target char which will be used to map the RA onto the R grid spot. Re-prompted: "The grid is pacman style in the way that it plays, with walls and places to walk without escaping out of frame. But there are no collectables or doors yet. So only walkable empty floor and wall." Second diff: ACCEPTED; the agent used my specifications to recreate the grid with only two floor types.
 Verified by: Ran java Main.java, watched the window. I saw
 Went wrong:  nothing
+
+
+-Using my GameGrid, GamePanel and Sprite interface, create GridSprite using Sprite that makes walls one gray color and walkable  floor one black color scaled to the int parameters in draw(Graphics2D g, double x, double y, int frameW, int frameH). Don't add character sprites or movement yet
+
+-error with eyes after trying to redner sprites and grid
+
 
    
 ### images/sources   

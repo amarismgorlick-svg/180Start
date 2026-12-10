@@ -8,6 +8,8 @@
  * Tile legend:
  *   '#' wall
  *   '.' empty floor (walkable)
+ *   'R' player spawn point (walkable)
+ *   'C' character spawn point (walkable)
  *
  * @author 
  * @version December 9, 2026
@@ -17,22 +19,24 @@ public class GameGrid {
     // Tile character constants
     public static final char WALL = '#';
     public static final char FLOOR = '.';
+    public static final char SPAWN = 'R';
+    public static final char SPAWN_C = 'C';
 
     // Source layout. Every row must be the same width; validated at construction.
     // Border rows/columns are all walls so the maze is enclosed.
     private static final String[] layoutLevelOne = {
         "#########################",
-        "#...........#...........#",
+        "#...........#..........C#",
         "#..##..###..#..###..##..#",
         "#.......................#",
         "#..##..#..#####..#..##..#",
-        "#....#...#...#..........#",
+        "#............#..........#",
         "####..###...###......####",
         "#...........#...........#",
         "#..##..###..#..###..##..#",
         "#.......................#",
         "#.......................#",
-        "#.......................#",
+        "#R......................#",
         "#########################"
     };
 
@@ -95,9 +99,61 @@ public class GameGrid {
         return tile(row, col) == WALL;
     }
 
-    /** True if the cell is walkable empty floor. */
+    /**
+     * Finds the first occurrence of the given tile character in the grid.
+     *
+     * @param target the tile character to search for
+     * @return an int array {row, col}, or null if not found
+     */
+    public int[] findTile(char target) {
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == target) {
+                    return new int[]{r, c};
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Converts a grid cell (row, col) to a pixel X coordinate,
+     * using the same centering/scaling logic as GridSprite.
+     *
+     * @param row     the grid row
+     * @param col     the grid column
+     * @param frameW  the available frame width in pixels
+     * @param frameH  the available frame height in pixels
+     * @return the pixel X coordinate of the cell's top-left corner
+     */
+    public int toPixelX(int row, int col, int frameW, int frameH) {
+        int tileSize = Math.min(frameW / cols, frameH / rows);
+        int gridPixelW = tileSize * cols;
+        int offsetX = (frameW - gridPixelW) / 2;
+        return offsetX + col * tileSize;
+    }
+
+    /**
+     * Converts a grid cell (row, col) to a pixel Y coordinate,
+     * using the same centering/scaling logic as GridSprite.
+     *
+     * @param row     the grid row
+     * @param col     the grid column
+     * @param frameW  the available frame width in pixels
+     * @param frameH  the available frame height in pixels
+     * @return the pixel Y coordinate of the cell's top-left corner
+     */
+    public int toPixelY(int row, int col, int frameW, int frameH) {
+        int tileSize = Math.min(frameW / cols, frameH / rows);
+        int gridPixelH = tileSize * rows;
+        int offsetY = (frameH - gridPixelH) / 2;
+        return offsetY + row * tileSize;
+    }
+
+    /** True if the cell is walkable (empty floor or any spawn point). */
     public boolean isWalkable(int row, int col) {
-        return tile(row, col) == FLOOR;
+        char t = tile(row, col);
+        return t == FLOOR || t == SPAWN || t == SPAWN_C;
     }
 
     /** Renders the grid as a multi-line string for console inspection. */

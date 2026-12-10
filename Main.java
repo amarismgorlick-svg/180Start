@@ -28,14 +28,16 @@ public class Main {
             // Initialize JFrame
             JFrame frame = new JFrame("Sprite Example");
 
-            // Initialize GamePanel to be a dark green
-            GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
+            // Initialize GamePanel to be a red
+            GamePanel panel = new GamePanel(Color.decode("#DC143C"));
 
-            // Add 3 PixelSprites to the GamePanel
-            // Courtesy of Veronica Choulga
-            panel.addSprite(new PixelSprite("RA.png", 200, 200));
-            panel.addSprite(new PixelSprite("Culprit", 400, 400));
-            //panel.addSprite(new PixelSprite("train_character.png", 400, 100));
+            // Create the game grid and add GridSprite first
+            GameGrid gameGrid = new GameGrid();
+            panel.addSprite(new GridSprite(gameGrid));
+
+            // Add PixelSprites positioned by grid tile characters
+            panel.addSprite(new PixelSprite("RA.png", gameGrid, GameGrid.SPAWN));
+            panel.addSprite(new PixelSprite("Culprit.png", gameGrid, GameGrid.SPAWN_C));
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
