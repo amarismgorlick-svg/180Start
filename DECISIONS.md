@@ -17,8 +17,9 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 |8|Title screen + level display|eyes   
 |9|Levels 2 and 3| run   
 |10|Animations|eyes    
-|11|Twist(Prankster shortest path movement)| run  
-|12| JUnit tests|run    
+|11|Twist(Prankster shortest path movement on grid)| run+test  
+|12|Twist(Prankster shortest path movement away from player)| run+test   
+|13| JUnit tests|run    
 
 ### Tour  
 |Requirement|Where to see it|  
@@ -29,13 +30,17 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 |Animation|The RA has a four-frame run cycle. The prankster also has a four-frame run cycle.   
 |Twist-shortest-route movement|The prankster takes shortest route from the player around the walls of the dorm building.  
 
-### Entry 1 — <step name>
-Prompt(s):   what I asked (paste the key prompt, or summarize)
-Result:      ACCEPTED or REJECTED. What the diff changed, in 1–2 lines
-Verified by: what I actually did (ran java Main.java, pressed the
-             keys, ran the test, watched the window) and what I saw
-Went wrong:  nothing / scaffold flake / spec gap / knowledge gap /
-             capability limit. What you did next. 
+### Entry 1 — <Grid build>
+Prompt(s):   "Create a Java pacman style game grid for a top down 2D game."
+Result:      Rejected. It recreated pacmans whole grid with collectibles when I meant for just the grid layout of walls and walkable space. Re-prompted: "The grid is pacman style in the way that it plays, with walls and places to walk without escaping out of frame. But there are no collectables or doors yet. So only walkable empty floor and wall." Second diff: ACCEPTED; the agent used my specifications to recreate the grid with only two floor types.
+Verified by: Ran java Main.java, watched the window. I saw
+Went wrong:  nothing
+
+### Entry 2 — <Grid + Character renders>
+Prompt(s):   ""
+Result:      Rejected. It recreated pacmans whole grid with collectibles when I meant for just the grid layout of walls and walkable space. Re-prompted: "The grid is pacman style in the way that it plays, with walls and places to walk without escaping out of frame. But there are no collectables or doors yet. So only walkable empty floor and wall." Second diff: ACCEPTED; the agent used my specifications to recreate the grid with only two floor types.
+Verified by: Ran java Main.java, watched the window. I saw
+Went wrong:  nothing
 
    
 ### images/sources   
