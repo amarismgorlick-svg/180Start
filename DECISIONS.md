@@ -60,6 +60,12 @@ Result: Accepted. It used Swing to build the timer and correctly m ----
 Verified by: Ran java Main.java, watched the sprites movement and watched to check that the sprite could only access the walkable tiles (correct).
 Went wrong: nothing based on what I asked. But I decided to favor any movement apart from back where the sprite just stepped from.   
 
+### Entry 5 - Swing timer for lose condition
+Prompt(s): "Now I need a timer that can be later displayed on the screen decrementing in real time. This will work as a lose condition for the game but dont implement anything extra yet"
+
+### Entry 6 - Vending Machine
+Prompt(s): "Now make a new sprite (i havent made the image yet) that will be added to the grid like the others. This sprite wont move but should still be considered a walkable space. When walked on it should add 5 sec to the timer we just made"
+
 
 
    

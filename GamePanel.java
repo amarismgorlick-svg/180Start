@@ -34,11 +34,27 @@ class GamePanel extends JPanel {
     // Counter used to throttle auto-sprite movement down from the repaint rate.
     private int tickCount = 0;
 
+    /*
+     * Real-time round countdown, intended to back the lose condition later.
+     * Instead of counting game-loop ticks (which drift when frames drop or the
+     * loop lags), we anchor to the wall clock: the panel records the instant the
+     * round ends and derives the remaining time from it. Any future display can
+     * call getTimeRemainingSeconds() during a repaint and always read a value
+     * true to real elapsed time, with no per-tick bookkeeping.
+     */
+    // Total length of a round in milliseconds (placeholder; tune in the game-balance step).
+    private static final int ROUND_DURATION_MS = 60 * 1000;
+
+    // Wall-clock instant (System.currentTimeMillis()) at which this round's timer hits zero.
+    private long roundEndsAtMillis;
+
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
         autoSprites = new ArrayList<>();
         setFocusable(true);
         setBackground(color);
+        // Start the real-time round countdown from the moment the panel is built.
+        this.roundEndsAtMillis = System.currentTimeMillis() + ROUND_DURATION_MS;
 
         // The Swing Timer acts as the central game loop.
         // Each tick calls update() for per-frame sprite logic, then repaint().
@@ -66,6 +82,32 @@ class GamePanel extends JPanel {
                 s.tryMoveToRandomWalkableNeighbor();
             }
         }
+    }
+
+    /*
+     * Remaining time on the round countdown, in whole seconds, clamped at zero.
+     * Derived from the wall clock on each call, so it stays accurate even if the
+     * game loop drops or lags frames. A future HUD can render this directly.
+     */
+    public int getTimeRemainingSeconds() {
+        long remainingMs = getTimeRemainingMillis();
+        // Round up so the display shows the starting value at t=0 and only
+        // reaches 0 once the countdown has truly elapsed.
+        return (int) Math.ceil(remainingMs / 1000.0);
+    }
+
+    // Remaining time on the round countdown, in milliseconds, clamped at zero.
+    public long getTimeRemainingMillis() {
+        long remaining = this.roundEndsAtMillis - System.currentTimeMillis();
+        return Math.max(0, remaining);
+    }
+
+    /*
+     * True once the round countdown has reached zero. This is the raw lose
+     * signal only; no game-over handling is wired up here yet, per scope.
+     */
+    public boolean isTimeUp() {
+        return getTimeRemainingMillis() <= 0;
     }
 
     // Method to add sprites to the game panel
