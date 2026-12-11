@@ -32,6 +32,10 @@ class PixelSprite implements Sprite {
     // Current tile the sprite occupies (used for movement). -1 means unset.
     private int curRow = -1;
     private int curCol = -1;
+    // Tile the sprite just stepped off, used to bias the random walk against
+    // immediately reversing back the way it came. -1 means "no previous tile".
+    private int backRow = -1;
+    private int backCol = -1;
     // Shared random source used for AI-style random neighbor movement.
     private final Random rng = new Random();
 
@@ -122,30 +126,56 @@ class PixelSprite implements Sprite {
         return false;
     }
 
+    // Bias for the random walk: forward directions are pulled with this
+    // weight, while the tile just stepped off only gets weight 1, so the
+    // sprite still occasionally doubles back but mostly presses onward.
+    private static final int FORWARD_WEIGHT = 3;
+
     /*
      * Moves the grid-positioned sprite to a randomly chosen walkable
      * neighboring tile (4-directional). Walls and out-of-bounds cells are
-     * never selected. If no neighbor is walkable, the sprite stays put and
-     * the method returns false.
+     * never selected. The pick is weighted to favor directions other than
+     * the one it just came from (which keeps a small chance, weight 1, so
+     * it can still reverse, e.g. at dead ends). If no neighbor is walkable,
+     * the sprite stays put and the method returns false.
      */
     public boolean tryMoveToRandomWalkableNeighbor() {
         if (!this.gridPositioned || this.curRow < 0 || this.curCol < 0) {
             return false;
         }
-        // Collect every 4-directional neighbor we can legally step onto.
+        // Collect legal neighbors along with a selection weight for each.
         ArrayList<int[]> options = new ArrayList<>(4);
+        ArrayList<Integer> weights = new ArrayList<>(4);
+        int totalWeight = 0;
         final int[][] deltas = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
         for (int[] d : deltas) {
             int r = this.curRow + d[0];
             int c = this.curCol + d[1];
             if (this.grid.isWalkable(r, c)) {
+                boolean isReverse = (r == this.backRow && c == this.backCol);
+                int w = isReverse ? 1 : FORWARD_WEIGHT;
                 options.add(new int[]{r, c});
+                weights.add(w);
+                totalWeight += w;
             }
         }
         if (options.isEmpty()) {
             return false;
         }
-        int[] pick = options.get(this.rng.nextInt(options.size()));
+        // Weighted random pick over the accumulated weights.
+        int roll = this.rng.nextInt(totalWeight);
+        int chosen = 0;
+        for (int i = 0; i < options.size(); i++) {
+            roll -= weights.get(i);
+            if (roll < 0) {
+                chosen = i;
+                break;
+            }
+        }
+        int[] pick = options.get(chosen);
+        // The tile we leave becomes the low-probability "came from" marker.
+        this.backRow = this.curRow;
+        this.backCol = this.curCol;
         this.curRow = pick[0];
         this.curCol = pick[1];
         return true;
