@@ -38,6 +38,7 @@ public class Main {
             // Add PixelSprites positioned by grid tile characters
             panel.addSprite(new PixelSprite("RA.png", gameGrid, GameGrid.SPAWN));
             panel.addSprite(new PixelSprite("Culprit.png", gameGrid, GameGrid.SPAWN_C));
+            //panel.addSprite(new PixelSprite("Student.png", gameGrid, GameGrid.SPAWN_S));
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);

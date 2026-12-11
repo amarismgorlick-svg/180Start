@@ -36,18 +36,44 @@ class PixelSprite implements Sprite {
         this.x = x;
         this.y = y;
         this.gridPositioned = false;
+        this.image = loadImage(filename);
+    }
+
+    /*
+     * Loads an image by filename, trying the filesystem first (relative to the
+     * working directory) and then falling back to the classpath. Returns null
+     * only if the image cannot be found or decoded by either method.
+     */
+    private BufferedImage loadImage(String filename) {
+        // 1. Try as a file on disk (relative to current working directory).
         try {
             File f = new File(filename);
-            if (!f.exists()) {
-                System.err.println("WARNING: Image file not found: " + f.getAbsolutePath());
-            }
-            image = ImageIO.read(f);
-            if (image == null) {
-                System.err.println("WARNING: Could not decode image: " + filename);
+            if (f.exists()) {
+                BufferedImage img = ImageIO.read(f);
+                if (img != null) {
+                    return img;
+                }
+            } else {
+                System.err.println("PixelSprite: file not found on disk: " + f.getAbsolutePath());
             }
         } catch (IOException e) {
             e.printStackTrace();
         }
+        // 2. Fall back to the classpath (independent of working directory).
+        try {
+            java.io.InputStream in = getClass().getResourceAsStream("/" + filename);
+            if (in != null) {
+                BufferedImage cp = ImageIO.read(in);
+                in.close();
+                if (cp != null) {
+                    return cp;
+                }
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        System.err.println("PixelSprite: could not load image from disk or classpath: " + filename);
+        return null;
     }
 
     /*
@@ -60,18 +86,7 @@ class PixelSprite implements Sprite {
         this.grid = grid;
         this.tileChar = tileChar;
         this.gridPositioned = true;
-        try {
-            File f = new File(filename);
-            if (!f.exists()) {
-                System.err.println("WARNING: Image file not found: " + f.getAbsolutePath());
-            }
-            image = ImageIO.read(f);
-            if (image == null) {
-                System.err.println("WARNING: Could not decode image: " + filename);
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        this.image = loadImage(filename);
     }
 
     /*
@@ -100,18 +115,18 @@ class PixelSprite implements Sprite {
         this.scale = frameW / 300;
 
         // Resets animation loop -> you could also have it switch directions! Try out ideas and see what works.
-        if (this.animationStep > (3 * this.scale)) {
-            this.animationStep = 0;
-        }
+       // if (this.animationStep > (3 * this.scale)) {
+        //    this.animationStep = 0;
+        //}
 
         // Skip rendering if image failed to load
         if (this.image == null) {
             return;
         }
 
-        // Convert to int for draw image and apply animation on the y axis
+        // Convert to int for draw (animation on the y axis commented out)
         int px = (int) x;
-        int py = (int) y - animationStep * scale;
+        int py = (int) y; // was: (int) y - animationStep * scale
 
         // Scale sprite to tile size when grid-positioned
         if (this.gridPositioned) {
@@ -121,8 +136,8 @@ class PixelSprite implements Sprite {
             g.drawImage(image, px, py, this.image.getWidth(), this.image.getHeight(), null);
         }
 
-        // Increment the animation loop
-        this.animationStep += Math.max(1 * this.scale / 2, 1);
+        // Increment the animation loop (animation disabled)
+        // this.animationStep += Math.max(1 * this.scale / 2, 1);
     }
 
     // Method to get x value for draw

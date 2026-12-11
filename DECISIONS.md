@@ -45,8 +45,12 @@ Went wrong:  nothing
 
 -Using my GameGrid, GamePanel and Sprite interface, create GridSprite using Sprite that makes walls one gray color and walkable  floor one black color scaled to the int parameters in draw(Graphics2D g, double x, double y, int frameW, int frameH). Don't add character sprites or movement yet
 
--error with eyes after trying to redner sprites and grid
+-error with eyes after trying to redner sprites and grid just showed two big off center white boxes. qwen changed how it calculated and add null catch errors, showed the next time
+-finally got sprites rendered but they are "jumping up and down" "I can now see the sprites but it looks as if they are jumping up and down"
+
+-Use swing key inputs to use w to move sprite RA forward without going outside or onto the grid walls. Only allow the sprite to walk on the walkable tiles
 
 
    
 ### images/sources   
+Used piskelapp sprite tool to draw all prites https://www.piskelapp.com/p/create/sprite/
