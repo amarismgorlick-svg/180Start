@@ -27,6 +27,9 @@ class PixelSprite implements Sprite {
     private GameGrid grid;
     private char tileChar;
     private boolean gridPositioned;
+    // Current tile the sprite occupies (used for movement). -1 means unset.
+    private int curRow = -1;
+    private int curCol = -1;
 
     /*
      * PixelSprite constructor - takes an image filename, reads the image file and stores it.
@@ -86,7 +89,33 @@ class PixelSprite implements Sprite {
         this.grid = grid;
         this.tileChar = tileChar;
         this.gridPositioned = true;
+        // Seed the current tile from the spawn character's location.
+        int[] start = grid.findTile(tileChar);
+        if (start != null) {
+            this.curRow = start[0];
+            this.curCol = start[1];
+        }
         this.image = loadImage(filename);
+    }
+
+    /*
+     * Attempts to move the grid-positioned sprite by (dRow, dCol) tiles.
+     * The move is rejected (and returns false) if the target tile is a wall
+     * or out of bounds, so the sprite only walks on walkable tiles and
+     * cannot leave the maze.
+     */
+    public boolean tryMove(int dRow, int dCol) {
+        if (!this.gridPositioned) {
+            return false;
+        }
+        int newRow = this.curRow + dRow;
+        int newCol = this.curCol + dCol;
+        if (this.grid.isWalkable(newRow, newCol)) {
+            this.curRow = newRow;
+            this.curCol = newCol;
+            return true;
+        }
+        return false;
     }
 
     /*
@@ -98,13 +127,18 @@ class PixelSprite implements Sprite {
      */
     @Override
     public void draw(Graphics2D g, double xx, double yy, int frameW, int frameH) {
-        // If grid-positioned, compute pixel coords from tile location
+        // If grid-positioned, compute pixel coords from the current tile
         if (this.gridPositioned) {
-            int[] pos = this.grid.findTile(this.tileChar);
-            if (pos != null) {
-                this.x = this.grid.toPixelX(pos[0], pos[1], frameW, frameH);
-                this.y = this.grid.toPixelY(pos[0], pos[1], frameW, frameH);
+            if (this.curRow < 0 || this.curCol < 0) {
+                // Fall back to the spawn character if no tile is set yet.
+                int[] pos = this.grid.findTile(this.tileChar);
+                if (pos != null) {
+                    this.curRow = pos[0];
+                    this.curCol = pos[1];
+                }
             }
+            this.x = this.grid.toPixelX(this.curRow, this.curCol, frameW, frameH);
+            this.y = this.grid.toPixelY(this.curRow, this.curCol, frameW, frameH);
         } else {
             //update x and y from caller
             this.x = xx;

@@ -31,6 +31,24 @@ class GamePanel extends JPanel {
         this.sprites.add(s);
     }
 
+    /*
+     * Binds a key (e.g. KeyEvent.VK_W) to an action using Swing key bindings.
+     * Key bindings fire whenever the panel has focus, unlike a raw KeyListener.
+     * The panel is made focusable in the constructor and requested focus on show.
+     */
+    public void bindKey(int keyCode, Runnable action) {
+        String name = "key_" + keyCode;
+        getInputMap(WHEN_IN_FOCUSED_WINDOW).put(
+            KeyStroke.getKeyStroke(keyCode, 0), name);
+        getActionMap().put(name, new AbstractAction() {
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent e) {
+                action.run();
+                repaint();
+            }
+        });
+    }
+
     // Method that loops through all sprites and draws them every time repaint is called by the timer
     protected void paintComponent(Graphics g) {
         // This super call is required!

@@ -7,11 +7,11 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 ### Decomposition  
 |#|Step|Oracle|  
 |---|---|---|    
-|1|Building grid + RA (player) character renders| eyes  
+|1|Building grid + character renders| eyes  
 |2|Arrow-key movement|eyes   
 |3|Collision (building walls block)|test+run  
-|4|Prankster movement(flees)|eyes+run   
-|5|Timer + Vending Machine(adds time)|eyes+run  
+|4|Prankster movement using swing timer(flees)|eyes+run   
+|5|Timer + Vending Machine(adds time)|eyes+run     
 |6|Victory + Loss Condition (time run out or catch prankster)|run   
 |7|Students(blocks)+Whistle(freezes students)|test+eyes     
 |8|Title screen + level display|eyes   
@@ -30,25 +30,33 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 |Animation|The RA has a four-frame run cycle. The prankster also has a four-frame run cycle.   
 |Twist-shortest-route movement|The prankster takes shortest route from the player around the walls of the dorm building.  
 
-### Entry 1 — <Grid build>
-Prompt(s):   "Create a Java pacman style game grid for a top down 2D game."
-Result:      Rejected. It recreated pacmans whole grid with collectibles when I meant for just the grid layout of walls and walkable space. Re-prompted: "The grid is pacman style in the way that it plays, with walls and places to walk without escaping out of frame. But there are no collectables or doors yet. So only walkable empty floor and wall." Second diff: ACCEPTED; the agent used my specifications to recreate the grid with only two floor types.
-Verified by: Ran java Main.java, watched the window. I saw
-Went wrong:  nothing
+### Entry 1 — Grid build
+Prompt(s): "Create a Java pacman style game grid for a top down 2D game."   
+Result: Rejected. It recreated pacmans whole grid with collectibles when I meant for just the grid layout of walls and walkable space. Re-prompted: "The grid is pacman style in the way that it plays, with walls and places to walk without escaping out of frame. But there are no collectables or doors yet. So only walkable empty floor and wall." Second diff: ACCEPTED; the agent used my specifications to recreate the grid with only floor (.) and walls (#).   
+Verified by: Rejected. Looked at code. Saw grid was made with additional elements   
+Went wrong:  spec gap. Was not specific enough and using "Pacman style" was a broad example.   
+   
+### Entry 2 - Grid render   
+Prompt: Using my GameGrid, GamePanel and Sprite interface, create GridSprite using Sprite that makes walls one gray color and walkable  floor one black color scaled to the int parameters in draw(Graphics2D g, double x, double y, int frameW, int frameH). Don't add character sprites or movement yet   
+Result: Rejected. --. Re-prompted: --- Second diff: ACCEPTED, qwen changed how it calculated and add null catch errors.   
+Verified by: Ran java Main.java, watched the window. I saw two off center white squares   
+Went wrong: --- Re ran: could see the grid with correct colors and placement.
+   
+### Entry 3 — Character renders   
+Prompt(s):   "in Main.java map pass pixel coordinates from 'R' in GameGrid into PixelSprite("RA.png", ) and 'C' into PixelSprite into ("Culprit.png", ). Dont add movement yet"   
+Result: Accepted. It created helper methods in GameGrid to compute the locations of a target char which will be used to map the RA onto the R grid spot.   
+Verified by: Ran java Main.java, watched the window. I saw the renders but they were bouncing up and down   
+Went wrong: nothing. I forgot the starter code had animations implemented so I had to manually remove it. No AI code result issue.  
 
-### Entry 2 — <Character renders>
-Prompt(s):   "in Main.java map pass pixel coordinates from 'R' in GameGrid into PixelSprite("RA.png", ). Dont add movement yet"
-Result:      Accepted. It created helper methods in GameGrid to compute the locations of a target char which will be used to map the RA onto the R grid spot. Re-prompted: "The grid is pacman style in the way that it plays, with walls and places to walk without escaping out of frame. But there are no collectables or doors yet. So only walkable empty floor and wall." Second diff: ACCEPTED; the agent used my specifications to recreate the grid with only two floor types.
-Verified by: Ran java Main.java, watched the window. I saw
-Went wrong:  nothing
+### Entry 4 — Character Movement  
+Prompt(s): "Use swing key inputs to use w to move sprite RA forward without going outside or onto the grid walls. Only allow the sprite to walk on the walkable tiles" 2nd prompt after 1st success: "now do the same for the RA sprite so that it come move back with s, right with d, and left with a"    
+Result: Accepted. It used Swing to bind the keys to the corresponding keyboard letter and added it to gamepanel.   
+Verified by: Ran java Main.java, used WASD keys to try to move sprite into/out of everywall. and into every walkable space. The sprite could only access the walkable tiles (correct).
+Went wrong: nothing.  
 
+### Entry 4 — Swing timer for non player character sprite movement
+Prompt(s): "Implement a swing timer in Game Panel for game movement that  will control sprite movement and repaints. do not add any movement and do not remove any current sprite movement or wall logic"  
 
--Using my GameGrid, GamePanel and Sprite interface, create GridSprite using Sprite that makes walls one gray color and walkable  floor one black color scaled to the int parameters in draw(Graphics2D g, double x, double y, int frameW, int frameH). Don't add character sprites or movement yet
-
--error with eyes after trying to redner sprites and grid just showed two big off center white boxes. qwen changed how it calculated and add null catch errors, showed the next time
--finally got sprites rendered but they are "jumping up and down" "I can now see the sprites but it looks as if they are jumping up and down"
-
--Use swing key inputs to use w to move sprite RA forward without going outside or onto the grid walls. Only allow the sprite to walk on the walkable tiles
 
 
    

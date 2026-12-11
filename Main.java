@@ -1,5 +1,6 @@
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.KeyEvent;
 
 /**
  * Main class
@@ -36,9 +37,17 @@ public class Main {
             panel.addSprite(new GridSprite(gameGrid));
 
             // Add PixelSprites positioned by grid tile characters
-            panel.addSprite(new PixelSprite("RA.png", gameGrid, GameGrid.SPAWN));
+            PixelSprite ra = new PixelSprite("RA.png", gameGrid, GameGrid.SPAWN);
+            panel.addSprite(ra);
             panel.addSprite(new PixelSprite("Culprit.png", gameGrid, GameGrid.SPAWN_C));
             //panel.addSprite(new PixelSprite("Student.png", gameGrid, GameGrid.SPAWN_S));
+
+            // WASD moves the RA player one tile per press, only onto walkable tiles
+            panel.bindKey(KeyEvent.VK_W, () -> ra.tryMove(-1, 0)); // up (forward)
+            panel.bindKey(KeyEvent.VK_S, () -> ra.tryMove(1, 0));  // down (back)
+            panel.bindKey(KeyEvent.VK_D, () -> ra.tryMove(0, 1));  // right
+            panel.bindKey(KeyEvent.VK_A, () -> ra.tryMove(0, -1)); // left
+            panel.requestFocusInWindow();
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
