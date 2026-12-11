@@ -7,7 +7,7 @@ import java.awt.event.KeyEvent;
  * Creates the SwingUtilities invoke later
  * Initializes the GamePanel object and adds sprites
  *
- * @author Purdue CS
+ * @author Amaris Gorlick
  * @version April 10, 2026
  */
 
@@ -39,7 +39,11 @@ public class Main {
             // Add PixelSprites positioned by grid tile characters
             PixelSprite ra = new PixelSprite("RA.png", gameGrid, GameGrid.SPAWN);
             panel.addSprite(ra);
-            panel.addSprite(new PixelSprite("Culprit.png", gameGrid, GameGrid.SPAWN_C));
+            PixelSprite culprit = new PixelSprite("Culprit.png", gameGrid, GameGrid.SPAWN_C);
+            panel.addSprite(culprit);
+            // The timer drives the Culprit's random walk; the RA sprite stays
+            // purely keyboard-controlled and is intentionally not registered here.
+            panel.addAutoSprite(culprit);
             //panel.addSprite(new PixelSprite("Student.png", gameGrid, GameGrid.SPAWN_S));
 
             // WASD moves the RA player one tile per press, only onto walkable tiles

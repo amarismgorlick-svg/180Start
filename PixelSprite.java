@@ -3,6 +3,8 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Random;
 
 /**
  * PixelSprite class
@@ -30,6 +32,8 @@ class PixelSprite implements Sprite {
     // Current tile the sprite occupies (used for movement). -1 means unset.
     private int curRow = -1;
     private int curCol = -1;
+    // Shared random source used for AI-style random neighbor movement.
+    private final Random rng = new Random();
 
     /*
      * PixelSprite constructor - takes an image filename, reads the image file and stores it.
@@ -116,6 +120,35 @@ class PixelSprite implements Sprite {
             return true;
         }
         return false;
+    }
+
+    /*
+     * Moves the grid-positioned sprite to a randomly chosen walkable
+     * neighboring tile (4-directional). Walls and out-of-bounds cells are
+     * never selected. If no neighbor is walkable, the sprite stays put and
+     * the method returns false.
+     */
+    public boolean tryMoveToRandomWalkableNeighbor() {
+        if (!this.gridPositioned || this.curRow < 0 || this.curCol < 0) {
+            return false;
+        }
+        // Collect every 4-directional neighbor we can legally step onto.
+        ArrayList<int[]> options = new ArrayList<>(4);
+        final int[][] deltas = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
+        for (int[] d : deltas) {
+            int r = this.curRow + d[0];
+            int c = this.curCol + d[1];
+            if (this.grid.isWalkable(r, c)) {
+                options.add(new int[]{r, c});
+            }
+        }
+        if (options.isEmpty()) {
+            return false;
+        }
+        int[] pick = options.get(this.rng.nextInt(options.size()));
+        this.curRow = pick[0];
+        this.curCol = pick[1];
+        return true;
     }
 
     /*

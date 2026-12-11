@@ -55,7 +55,10 @@ Verified by: Ran java Main.java, used WASD keys to try to move sprite into/out o
 Went wrong: nothing.  
 
 ### Entry 4 — Swing timer for non player character sprite movement
-Prompt(s): "Implement a swing timer in Game Panel for game movement that  will control sprite movement and repaints. do not add any movement and do not remove any current sprite movement or wall logic"  
+Prompt(s): "Implement a swing timer in Game Panel for game movement that  will control sprite movement and repaints. do not add any movement and do not remove any current sprite movement or wall logic"  "Using the swing timer, Every few ticks to keep the sprites movement speed reasonable, move the culprit sprite to a randmom valid neighboring tile. No walls. Do not affect the RA sprite" " Ok it works but since its random he takes a stepback to where he was orginally and the aprite takes a whle to cover alrge distance. can we change the odds to favor a direction other than where he just came from?"
+Result: Accepted. It used Swing to build the timer and correctly m ----
+Verified by: Ran java Main.java, watched the sprites movement and watched to check that the sprite could only access the walkable tiles (correct).
+Went wrong: nothing based on what I asked. But I decided to favor any movement apart from back where the sprite just stepped from.   
 
 
 
