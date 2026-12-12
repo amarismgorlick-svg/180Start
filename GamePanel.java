@@ -120,7 +120,15 @@ class GamePanel extends JPanel {
     private static final int ROUND_DURATION_MS = 60 * 1000;
 
     // Wall-clock instant (System.currentTimeMillis()) at which this round's timer hits zero.
+    // Not armed in the constructor anymore: the round begins (and the countdown starts)
+    // only when startGame() is called, so the panel can sit idle behind the title screen.
     private long roundEndsAtMillis;
+
+    // True once the game has been started from the title screen. Gates the
+    // keyboard-driven player movement so WASD does nothing while the title card
+    // is showing (the panel is built eagerly in Main but kept invisible until
+    // Start is pressed). startGame() flips this on and kicks off the game loop.
+    private boolean started = false;
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
@@ -128,16 +136,39 @@ class GamePanel extends JPanel {
         autoSprites = new ArrayList<>();
         setFocusable(true);
         setBackground(color);
-        // Start the real-time round countdown from the moment the panel is built.
-        this.roundEndsAtMillis = System.currentTimeMillis() + ROUND_DURATION_MS;
 
         // The Swing Timer acts as the central game loop.
         // Each tick calls update() for per-frame sprite logic, then repaint().
+        // It is NOT started here: the round begins when startGame() is called,
+        // so the panel does not advance the countdown or move sprites while the
+        // title screen is still on top of it.
         gameTimer = new Timer(DEFAULT_TICK_MS, e -> {
             update();
             repaint();
         });
-        gameTimer.start();
+    }
+
+    /*
+     * Begins a round: arms the real-time countdown and starts the game loop.
+     * Intended to be called once, when the player presses Start on the title
+     * screen. Idempotent: pressing Start again (or any later call) does not
+     * re-arm the clock or double-start the timer, so the running round is
+     * never reset mid-play.
+     */
+    public void startGame() {
+        if (this.started) {
+            return;
+        }
+        this.started = true;
+        // Arm the round countdown from the instant the player actually starts.
+        this.roundEndsAtMillis = System.currentTimeMillis() + ROUND_DURATION_MS;
+        this.gameTimer.start();
+    }
+
+    // True once startGame() has been called. Used to gate player input so the
+    // RA does not move while the title screen is still showing.
+    public boolean isStarted() {
+        return this.started;
     }
 
     /*
@@ -497,12 +528,62 @@ class GamePanel extends JPanel {
         for (Sprite s : sprites) {
             s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
         }
+        // HUD timer: drawn after sprites but before end-of-round banners so
+        // the player can always see how much time remains while playing.
+        if (this.started) {
+            drawTimerHUD(g);
+        }
         // Victory overlay: drawn last so it covers the frozen final frame.
         if (this.playerWon) {
             drawCenteredBanner(g, "You caught the South Hall Smoker! You win!");
         } else if (this.playerLost) {
             drawCenteredBanner(g, "The South Hall Smoker escaped in the chaos of the alarm. You lose!");
         }
+    }
+
+    /*
+     * Paints a countdown timer in the top-right corner of the panel showing the
+     * remaining round time in MM:SS format. The value is derived from the
+     * wall-clock deadline (roundEndsAtMillis) on every repaint, so it stays
+     * accurate even if frames are dropped. The timer text turns red when fewer
+     * than 10 seconds remain, giving the player an urgency cue.
+     */
+    private void drawTimerHUD(Graphics g) {
+        int remainingSeconds = getTimeRemainingSeconds();
+        int minutes = remainingSeconds / 60;
+        int seconds = remainingSeconds % 60;
+        String timeText = String.format("Time: %02d:%02d", minutes, seconds);
+
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                            RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+        int fontSize = Math.max(18, getHeight() / 25);
+        g2.setFont(new Font("SansSerif", Font.BOLD, fontSize));
+        FontMetrics fm = g2.getFontMetrics();
+
+        int textWidth = fm.stringWidth(timeText);
+        int padding = 8;
+        int boxWidth = textWidth + padding * 2;
+        int boxHeight = fm.getHeight() + padding * 2;
+        int boxX = getWidth() - boxWidth - 10;
+        int boxY = 10;
+
+        // Semi-transparent dark background for readability over any tile color
+        g2.setColor(new Color(0, 0, 0, 160));
+        g2.fillRoundRect(boxX, boxY, boxWidth, boxHeight, 10, 10);
+
+        // Text color: red when time is running low, white otherwise
+        if (remainingSeconds <= 10) {
+            g2.setColor(Color.RED);
+        } else {
+            g2.setColor(Color.WHITE);
+        }
+        int textX = boxX + padding;
+        int textY = boxY + padding + fm.getAscent();
+        g2.drawString(timeText, textX, textY);
+
+        g2.dispose();
     }
 
     /*

@@ -14,7 +14,7 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 |5|Timer + Vending Machine(adds time)|eyes+run     
 |6|Victory + Loss Condition (time run out or catch prankster)|run   
 |7|Students(blocks)+Whistle(freezes students)|test+eyes     
-|8|Title screen + level display|eyes   
+|8|Title screen + level display(status)|eyes   
 |9|Levels 2 and 3| run   
 |10|Animations|eyes    
 |11|Twist(Prankster shortest path movement on grid)| run+test  
@@ -24,9 +24,9 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 ### Tour  
 |Requirement|Where to see it|  
 |---|---|  
-|Two kinds of opponents|The prankster runs from you on every level. Students move left and right and block you from level 2 on.  
+|Two kinds of opponents|The prankster runs from you on every level. Students move randomly and freeze you temporarily when touched.  
 |Three kinds of things in the world|Walls block you. Whistles freeze students temporarily. Vending machines give you more time back on the timer.   
-|Three stages|Levels 1 to 3. Press Q to skip to the next level.  
+|Three stages|Levels 1 to 3. Press Q to skip to the next level, R to restart.  
 |Animation|The RA has a four-frame run cycle. The prankster also has a four-frame run cycle.   
 |Twist-shortest-route movement|The prankster takes shortest route from the player around the walls of the dorm building.  
 
@@ -84,7 +84,18 @@ Went wrong: nothing
 -When only the RA sprite steps on the tile with the vending machine sprite and the vending machine is "full" make the vending machine look empty using my EmptyMachine.png. Only when the vending machien is not already empty. If they step on it before its empty add five seconds to the timer. not the timer that contributes to sprite movement
 
 -Now lets add another new sprite similar to the way the vending machine works called "Whistle" using my Whistle.png as the render. There should be one or two on the game map that when stepped on by RA (still a walkable tile) freeze the student sprites movement for a reasonable amount of time. Doesnt affect RA, Culprit, or clock. once stepped on it visibly dissapears and cant add that affect again
+
+- Now lets make a title screen that shows before the user gets to the actual game level. It should have a button to start, a title "Catch the South Hall Smoker", a rules button, and a controls button. Dont implement the button clicks yet just make the title screen
+-i dont htink you support images so heres the idea ok wait can you structure it a little more like this with the start being an actual button and the rest being text. also make the title screen look similar to a wanted poster with the reward being 5k as you are trying to "catch the culprit"
+-Ok lets change the format a bit. The text on catch the south hall smoker doesnt fully fit so resize that to fit. then remove rules. under start add this description "Catch the culprit before time runs out and he escapes amidst the chaos of the fire alarm! Watch out for frantic students." then put the controls right under that. under controls explain them : -WASD to move the RA -Q to skip levels -R to restart. dont implement any of this yet though only the looks
+-all the text is off center and some doesnnt fit. and fix the grammar
+-Now lets implement a working start button. Once start is pressed the player should be able to see the level and move their character like before we implemented the title. The timer should start whe start is pressed as well
+
+-Implement a display for the clock that checks the win condition so the player can see how much time they have left while they are playing the level
+
+
    
 
 ### images/sources
-Used piskelapp sprite tool to draw all prites https://www.piskelapp.com/p/create/sprite/
+Used piskelapp sprite tool to draw all prites https://www.piskelapp.com/p/create/sprite/  
+Qwen3 did art/rendering for title screen   

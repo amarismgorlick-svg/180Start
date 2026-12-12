@@ -29,6 +29,15 @@ public class Main {
             // Initialize JFrame
             JFrame frame = new JFrame("Sprite Example");
 
+            // The frame swaps between the title screen and the live game using a
+            // CardLayout. The title card is shown first; wiring the Start button
+            // to flip to the game card is a later step and intentionally left out
+            // of scope here.
+            CardLayout cardLayout = new CardLayout();
+            JPanel root = new JPanel(cardLayout);
+            final String TITLE_CARD = "title";
+            final String GAME_CARD = "game";
+
             // Initialize GamePanel to be a red
             GamePanel panel = new GamePanel(Color.decode("#DC143C"));
 
@@ -90,18 +99,39 @@ public class Main {
                 panel.addWhistle(whistle);
             }
 
-            // WASD moves the RA player one tile per press, only onto walkable tiles
-            panel.bindKey(KeyEvent.VK_W, () -> ra.tryMove(-1, 0)); // up (forward)
-            panel.bindKey(KeyEvent.VK_S, () -> ra.tryMove(1, 0));  // down (back)
-            panel.bindKey(KeyEvent.VK_D, () -> ra.tryMove(0, 1));  // right
-            panel.bindKey(KeyEvent.VK_A, () -> ra.tryMove(0, -1)); // left
+            // WASD moves the RA player one tile per press, only onto walkable tiles.
+            // Movement is gated on panel.isStarted() so the RA does not respond to keys
+            // while the title screen is still showing (the game panel is built eagerly
+            // but stays inactive until Start is pressed and startGame() arms the loop).
+            panel.bindKey(KeyEvent.VK_W, () -> { if (panel.isStarted()) ra.tryMove(-1, 0); }); // up (forward)
+            panel.bindKey(KeyEvent.VK_S, () -> { if (panel.isStarted()) ra.tryMove(1, 0); });  // down (back)
+            panel.bindKey(KeyEvent.VK_D, () -> { if (panel.isStarted()) ra.tryMove(0, 1); });  // right
+            panel.bindKey(KeyEvent.VK_A, () -> { if (panel.isStarted()) ra.tryMove(0, -1); }); // left
             panel.requestFocusInWindow();
+
+            // Build the title screen card and wire its Start button: pressing it
+            // reveals the game level and begins the round (arming the countdown and
+            // starting the game loop via panel.startGame()). Focus moves to the panel
+            // so the WASD key bindings are live immediately.
+            TitleScreen titleScreen = new TitleScreen();
+            titleScreen.getStartButton().addActionListener(e -> {
+                cardLayout.show(root, GAME_CARD);
+                panel.startGame();
+                panel.requestFocusInWindow();
+            });
+
+            // Add both cards to the root and start on the title screen.
+            root.add(titleScreen, TITLE_CARD);
+            root.add(panel, GAME_CARD);
+            cardLayout.show(root, TITLE_CARD);
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(800, 600);
+            // Sized to fit the full wanted-poster card (which is taller than it is
+            // wide); the game panel scales to whatever the frame gives it.
+            frame.setSize(820, 800);
             frame.setLocationRelativeTo(null);
-            frame.add(panel);
+            frame.add(root);
             frame.setVisible(true);
         });
     }
