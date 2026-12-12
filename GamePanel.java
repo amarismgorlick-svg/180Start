@@ -116,8 +116,24 @@ class GamePanel extends JPanel {
      * call getTimeRemainingSeconds() during a repaint and always read a value
      * true to real elapsed time, with no per-tick bookkeeping.
      */
-    // Total length of a round in milliseconds (placeholder; tune in the game-balance step).
-    private static final int ROUND_DURATION_MS = 60 * 1000;
+    // Per-level round length, in seconds. Levels share all rules but get a
+    // different timer, so the countdown (and thus difficulty) varies by level.
+    // The original map is now Level 2; the new, more labyrinthine map is Level 3
+    // and gets a tighter clock.
+    private static final int LEVEL_TWO_DURATION_SECONDS = 60;
+    private static final int LEVEL_THREE_DURATION_SECONDS = 45;
+
+    /*
+     * Round length (in seconds) for a given level. Anything at or beyond the
+     * final level uses the final level's duration; the earliest level (and any
+     * lower value) uses the Level 2 duration.
+     */
+    public static int roundDurationSecondsForLevel(int level) {
+        if (level >= GameGrid.MAX_LEVEL) {
+            return LEVEL_THREE_DURATION_SECONDS;
+        }
+        return LEVEL_TWO_DURATION_SECONDS;
+    }
 
     // Wall-clock instant (System.currentTimeMillis()) at which this round's timer hits zero.
     // Not armed in the constructor anymore: the round begins (and the countdown starts)
@@ -130,12 +146,77 @@ class GamePanel extends JPanel {
     // Start is pressed). startGame() flips this on and kicks off the game loop.
     private boolean started = false;
 
+    /*
+     * The level (round) the player is currently on, shown in the HUD next to the
+     * timer. The game currently runs Level 2 and Level 3; Main sets this per
+     * round via setCurrentLevel(). Kept as state on the panel (rather than
+     * derived) so the HUD, the round timer and the win/next-level logic all read
+     * the level from a single place. Defaults to the lowest playable level.
+     */
+    private int currentLevel = GameGrid.MIN_LEVEL;
+
+    /*
+     * The "Return to Title Screen" button shown only after the player loses.
+     * It is a real Swing child component (so it is clickable) that the panel
+     * keeps invisible until the defeat overlay appears. Its click runs the
+     * onReturnToTitle callback wired by Main, which swaps the view back to the
+     * title screen so the player can start a fresh round.
+     */
+    private JButton returnToTitleButton;
+
+    // Action run when the player clicks the Return-to-Title button. Set by Main.
+    private Runnable onReturnToTitle;
+
+    /*
+     * The "Next Level" button shown only after the player wins a round that has a
+     * further level. Like the Return-to-Title button it is a hidden child
+     * component revealed by the win check; its click runs the onNextLevel callback
+     * wired by Main, which builds and starts the next level's panel.
+     */
+    private JButton nextLevelButton;
+
+    // Action run when the player clicks the Next Level button. Set by Main.
+    private Runnable onNextLevel;
+
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
         backgroundSprites = new ArrayList<>();
         autoSprites = new ArrayList<>();
         setFocusable(true);
         setBackground(color);
+
+        // Null layout so this otherwise custom-painted panel can position the
+        // defeat-state button by hand, centered beneath the banner. The sprite
+        // painting in paintComponent is independent of the layout manager.
+        setLayout(null);
+        returnToTitleButton = new JButton("Return to Title Screen");
+        returnToTitleButton.setFont(new Font("SansSerif", Font.BOLD, 20));
+        returnToTitleButton.setFocusPainted(false);
+        returnToTitleButton.setVisible(false);
+        returnToTitleButton.addActionListener(e -> {
+            if (onReturnToTitle != null) {
+                onReturnToTitle.run();
+            }
+        });
+        add(returnToTitleButton);
+        nextLevelButton = new JButton("Next Level");
+        nextLevelButton.setFont(new Font("SansSerif", Font.BOLD, 20));
+        nextLevelButton.setFocusPainted(false);
+        nextLevelButton.setVisible(false);
+        nextLevelButton.addActionListener(e -> {
+            if (onNextLevel != null) {
+                onNextLevel.run();
+            }
+        });
+        add(nextLevelButton);
+        // Keep the end-of-round buttons centered under the banner if the frame is
+        // resized while a win/loss state is showing.
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override
+            public void componentResized(java.awt.event.ComponentEvent e) {
+                layoutReturnToTitleButton();
+            }
+        });
 
         // The Swing Timer acts as the central game loop.
         // Each tick calls update() for per-frame sprite logic, then repaint().
@@ -160,8 +241,10 @@ class GamePanel extends JPanel {
             return;
         }
         this.started = true;
-        // Arm the round countdown from the instant the player actually starts.
-        this.roundEndsAtMillis = System.currentTimeMillis() + ROUND_DURATION_MS;
+        // Arm the round countdown from the instant the player actually starts,
+        // using the duration defined for the current level.
+        long durationMs = roundDurationSecondsForLevel(this.currentLevel) * 1000L;
+        this.roundEndsAtMillis = System.currentTimeMillis() + durationMs;
         this.gameTimer.start();
     }
 
@@ -169,6 +252,70 @@ class GamePanel extends JPanel {
     // RA does not move while the title screen is still showing.
     public boolean isStarted() {
         return this.started;
+    }
+
+    // The level (round) the player is currently on, as shown in the HUD.
+    public int getCurrentLevel() {
+        return this.currentLevel;
+    }
+
+    // Advances/sets the displayed level. Intended to be called by the future
+    // level-skipping (Q) logic so the HUD stays in sync with the active round.
+    public void setCurrentLevel(int level) {
+        if (level >= GameGrid.MIN_LEVEL) {
+            this.currentLevel = level;
+        }
+    }
+
+    // True when a further level exists past the current one (used to decide
+    // whether a win advances the player or completes the game).
+    public boolean hasNextLevel() {
+        return this.currentLevel < GameGrid.MAX_LEVEL;
+    }
+
+    /*
+     * Registers the action to run when the player clicks the Return-to-Title
+     * button after losing (Main uses it to swap the view back to the title screen).
+     */
+    public void setOnReturnToTitle(Runnable action) {
+        this.onReturnToTitle = action;
+    }
+
+    /*
+     * Registers the action to run when the player clicks the Next Level button
+     * after winning a round that has a further level (Main builds and starts the
+     * next level's panel).
+     */
+    public void setOnNextLevel(Runnable action) {
+        this.onNextLevel = action;
+    }
+
+    /*
+     * Lays out any visible end-of-round button so it sits centered horizontally
+     * just below the end-of-round banner band. Called when a button is shown and
+     * on resize. Only buttons currently visible are positioned (a win shows
+     * Next Level, a loss shows Return to Title, and both share this slot since
+     * win and loss never happen on the same round).
+     */
+    private void layoutEndOfRoundButtons() {
+        int w = getWidth();
+        int h = getHeight();
+        // Match the vertical geometry used by drawCenteredBanner so the button
+        // sits right under the banner rather than overlapping its text.
+        int bannerHeight = Math.max(60, h / 6);
+        int bannerBottom = (h - bannerHeight) / 2 + bannerHeight;
+        int by = bannerBottom + 20;
+        for (JButton b : new JButton[] { returnToTitleButton, nextLevelButton }) {
+            if (b != null && b.isVisible()) {
+                Dimension pref = b.getPreferredSize();
+                b.setBounds((w - pref.width) / 2, by, pref.width, pref.height);
+            }
+        }
+    }
+
+    // Convenience wrapper retained for the loss path.
+    private void layoutReturnToTitleButton() {
+        layoutEndOfRoundButtons();
     }
 
     /*
@@ -251,6 +398,13 @@ class GamePanel extends JPanel {
             // Stop the loop so nothing else moves; the repaint scheduled after
             // this update() draws the final frame with the victory overlay.
             this.gameTimer.stop();
+            // If there is a further level, reveal the Next Level button so the
+            // player can advance. On the final level we leave it hidden and the
+            // victory banner reads as the end of the game.
+            if (nextLevelButton != null && hasNextLevel()) {
+                nextLevelButton.setVisible(true);
+                layoutEndOfRoundButtons();
+            }
         }
     }
 
@@ -266,6 +420,13 @@ class GamePanel extends JPanel {
         }
         this.playerLost = true;
         this.gameTimer.stop();
+        // Reveal the Return-to-Title button so the player can replay. The timer
+        // action still repaints once after this update() returns (drawing the
+        // defeat banner); the button is a child component shown on top of it.
+        if (returnToTitleButton != null) {
+            layoutReturnToTitleButton();
+            returnToTitleButton.setVisible(true);
+        }
     }
 
     // True once the player has caught the Culprit before time ran out.
@@ -528,31 +689,38 @@ class GamePanel extends JPanel {
         for (Sprite s : sprites) {
             s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
         }
-        // HUD timer: drawn after sprites but before end-of-round banners so
-        // the player can always see how much time remains while playing.
+        // HUD (timer + level): drawn after sprites but before end-of-round
+        // banners so the player can always see time remaining and current level.
         if (this.started) {
             drawTimerHUD(g);
         }
         // Victory overlay: drawn last so it covers the frozen final frame.
         if (this.playerWon) {
-            drawCenteredBanner(g, "You caught the South Hall Smoker! You win!");
+            if (hasNextLevel()) {
+                drawCenteredBanner(g,
+                    "Level " + this.currentLevel + " complete! You caught the South Hall Smoker.");
+            } else {
+                drawCenteredBanner(g, "You caught the South Hall Smoker! You win the game!");
+            }
         } else if (this.playerLost) {
             drawCenteredBanner(g, "The South Hall Smoker escaped in the chaos of the alarm. You lose!");
         }
     }
 
     /*
-     * Paints a countdown timer in the top-right corner of the panel showing the
-     * remaining round time in MM:SS format. The value is derived from the
-     * wall-clock deadline (roundEndsAtMillis) on every repaint, so it stays
-     * accurate even if frames are dropped. The timer text turns red when fewer
-     * than 10 seconds remain, giving the player an urgency cue.
+     * Paints the round countdown timer in the top-right corner of the panel in
+     * MM:SS format, and the current level immediately to its left. The timer
+     * value is derived from the wall-clock deadline (roundEndsAtMillis) on every
+     * repaint, so it stays accurate even if frames are dropped. The timer text
+     * turns red when fewer than 10 seconds remain. Both boxes share the same
+     * font size, height and vertical position so the HUD reads as one row.
      */
     private void drawTimerHUD(Graphics g) {
         int remainingSeconds = getTimeRemainingSeconds();
         int minutes = remainingSeconds / 60;
         int seconds = remainingSeconds % 60;
         String timeText = String.format("Time: %02d:%02d", minutes, seconds);
+        String levelText = String.format("Level: %d", this.currentLevel);
 
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
@@ -562,34 +730,53 @@ class GamePanel extends JPanel {
         g2.setFont(new Font("SansSerif", Font.BOLD, fontSize));
         FontMetrics fm = g2.getFontMetrics();
 
-        int textWidth = fm.stringWidth(timeText);
         int padding = 8;
-        int boxWidth = textWidth + padding * 2;
         int boxHeight = fm.getHeight() + padding * 2;
-        int boxX = getWidth() - boxWidth - 10;
         int boxY = 10;
+        int gap = 10; // horizontal space between the two HUD boxes
+        int margin = 10; // right-edge margin from the panel border
 
-        // Semi-transparent dark background for readability over any tile color
-        g2.setColor(new Color(0, 0, 0, 160));
-        g2.fillRoundRect(boxX, boxY, boxWidth, boxHeight, 10, 10);
+        // Timer box: anchored to the top-right corner.
+        int timerBoxWidth = fm.stringWidth(timeText) + padding * 2;
+        int timerBoxX = getWidth() - timerBoxWidth - margin;
 
-        // Text color: red when time is running low, white otherwise
-        if (remainingSeconds <= 10) {
-            g2.setColor(Color.RED);
-        } else {
-            g2.setColor(Color.WHITE);
-        }
-        int textX = boxX + padding;
-        int textY = boxY + padding + fm.getAscent();
-        g2.drawString(timeText, textX, textY);
+        // Level box: drawn just to the left of the timer box.
+        int levelBoxWidth = fm.stringWidth(levelText) + padding * 2;
+        int levelBoxX = timerBoxX - gap - levelBoxWidth;
+
+        drawHUDBox(g2, fm, levelText, levelBoxX, boxY, levelBoxWidth, boxHeight,
+                   padding, Color.WHITE);
+
+        // Timer text turns red when time is running low, white otherwise.
+        Color timerColor = (remainingSeconds <= 10) ? Color.RED : Color.WHITE;
+        drawHUDBox(g2, fm, timeText, timerBoxX, boxY, timerBoxWidth, boxHeight,
+                   padding, timerColor);
 
         g2.dispose();
     }
 
     /*
+     * Draws a single rounded, semi-transparent HUD box with left-aligned text
+     * of the given color. Shared by the timer and level displays so they look
+     * identical apart from their contents.
+     */
+    private void drawHUDBox(Graphics2D g2, FontMetrics fm, String text,
+                            int boxX, int boxY, int boxWidth, int boxHeight,
+                            int padding, Color textColor) {
+        g2.setColor(new Color(0, 0, 0, 160));
+        g2.fillRoundRect(boxX, boxY, boxWidth, boxHeight, 10, 10);
+        g2.setColor(textColor);
+        int textX = boxX + padding;
+        int textY = boxY + padding + fm.getAscent();
+        g2.drawString(text, textX, textY);
+    }
+
+    /*
      * Paints a semi-transparent banner across the middle of the panel with the
-     * given message centered on it. Used by the victory (and, later, loss)
-     * end-of-round states.
+     * given message centered on it. Used by the victory and loss end-of-round
+     * states. The loss message is long, so the font is auto-shrunk until the
+     * whole line fits within the panel width (with a side margin), guaranteeing
+     * it never spills off-screen.
      */
     private void drawCenteredBanner(Graphics g, String message) {
         int w = getWidth();
@@ -602,8 +789,18 @@ class GamePanel extends JPanel {
         g2.fillRect(0, bannerY, w, bannerHeight);
 
         g2.setColor(Color.WHITE);
-        g2.setFont(getFont().deriveFont(Font.BOLD, bannerHeight * 0.35f));
+        // Start at the banner-proportional size, then shrink step-by-step until
+        // the rendered line fits inside the usable width (panel minus margins).
+        int margin = 20;
+        int usableWidth = Math.max(10, w - margin * 2);
+        float size = bannerHeight * 0.35f;
+        g2.setFont(getFont().deriveFont(Font.BOLD, size));
         FontMetrics fm = g2.getFontMetrics();
+        while (fm.stringWidth(message) > usableWidth && size > 8f) {
+            size -= 1f;
+            g2.setFont(getFont().deriveFont(Font.BOLD, size));
+            fm = g2.getFontMetrics();
+        }
         int textX = (w - fm.stringWidth(message)) / 2;
         int textY = bannerY + (bannerHeight - fm.getHeight()) / 2 + fm.getAscent();
         g2.drawString(message, textX, textY);

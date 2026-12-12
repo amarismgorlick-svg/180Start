@@ -29,9 +29,17 @@ public class GameGrid {
     public static final char VENDING = 'V';
     public static final char WHISTLE = 'W';
 
-    // Source layout. Every row must be the same width; validated at construction.
-    // Border rows/columns are all walls so the maze is enclosed.
-    private static final String[] layoutLevelOne = {
+    // Total number of playable levels. The current levels are 2 and 3 (the
+    // original layout became Level 2; a new layout was added as Level 3).
+    public static final int MIN_LEVEL = 2;
+    public static final int MAX_LEVEL = 3;
+
+    // Source layouts. Every row must be the same width; validated at construction.
+    // Border rows/columns are all walls so each maze is enclosed. Layouts are
+    // keyed by level number; layoutForLevel() maps a level to its source rows.
+
+    // Level 2 (the original map).
+    private static final String[] layoutLevelTwo = {
         "#########################",
         "#....S......#..........C#",
         "#..##..###..#..###..##..#",
@@ -47,13 +55,52 @@ public class GameGrid {
         "#########################"
     };
 
+    // Level 3 (a new, narrower-corridor layout). Same tile legend as every
+    // level: exactly one 'R' (player spawn), one 'C' (culprit), several 'S'
+    // (students), 'V' vending machines and 'W' whistles, all on walkable floor.
+    private static final String[] layoutLevelThree = {
+        "#########################",
+        "#R.....#..........#....C#",
+        "#..#...#...####...#...#.#",
+        "#..#......#....#.....#..#",
+        "#..####...#.##.#..####..#",
+        "#.......#.#.#..#.#.....W#",
+        "#.#####.#.#.#.##.#.####.#",
+        "#.#S..#...#.#....#.#..#.#",
+        "#.#.#.#####.######.#.#..#",
+        "#...#.......#......#.#V.#",
+        "#.#########.####.###.##.#",
+        "#....W..S..........#....#",
+        "#########################"
+    };
+
+    /*
+     * Returns the source layout rows for a given level number. Levels outside the
+     * defined range clamp to the nearest available layout so the caller always
+     * receives a valid, enclosed maze.
+     */
+    public static String[] layoutForLevel(int level) {
+        if (level <= MIN_LEVEL) {
+            return layoutLevelTwo;
+        }
+        if (level >= MAX_LEVEL) {
+            return layoutLevelThree;
+        }
+        return layoutLevelTwo;
+    }
+
     private final int rows;
     private final int cols;
     private final char[][] grid;
 
-    /** Builds the grid from the default Pacman-style layout. */
+    /** Builds the grid from the default (Level 2) Pacman-style layout. */
     public GameGrid() {
-        this(layoutLevelOne);
+        this(layoutLevelTwo);
+    }
+
+    /** Builds the grid for the given level number, using its defined layout. */
+    public GameGrid(int level) {
+        this(layoutForLevel(level));
     }
 
     /**

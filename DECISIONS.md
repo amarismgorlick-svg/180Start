@@ -5,11 +5,11 @@ Amaris Gorlick
 The "prankster" or opponent intelligently finds its way: it takes a shortest route away from the player around the map. This changes the difficulty and requires the player to be smarter about the route they take to track down the prankster. It makes the time limit more critical and higher stakes. The tests check ----.  
   
 ### Decomposition  
-|#|Step|Oracle|  
+|#|Step|Oracle|   
 |---|---|---|    
-|1|Building grid + character renders| eyes  
+|1|Building grid + character renders| eyes   
 |2|Arrow-key movement|eyes   
-|3|Collision (building walls block)|test+run  
+|3|Collision (building walls block)|test+run   
 |4|Prankster movement using swing timer(flees)|eyes+run   
 |5|Timer + Vending Machine(adds time)|eyes+run     
 |6|Victory + Loss Condition (time run out or catch prankster)|run   
