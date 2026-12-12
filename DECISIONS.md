@@ -19,7 +19,7 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 |10|Animations|eyes    
 |11|Twist(Prankster shortest path movement on grid)| run+test  
 |12|Twist(Prankster shortest path movement away from player)| run+test   
-|13| JUnit tests|run    
+|13|JUnit tests|run    
 
 ### Tour  
 |Requirement|Where to see it|  
@@ -64,10 +64,17 @@ Went wrong: nothing based on what I asked. But I decided to favor any movement a
 Prompt(s): "Now I need a timer that can be later displayed on the screen decrementing in real time. This will work as a lose condition for the game but dont implement anything extra yet"
 
 ### Entry 6 - Vending Machine
-Prompt(s): "Now make a new sprite (i havent made the image yet) that will be added to the grid like the others. This sprite wont move but should still be considered a walkable space. When walked on it should add 5 sec to the timer we just made"
+Prompt(s): "Now make a new sprite (i havent made the image yet) that will be added to the grid like the others. This sprite wont move but should still be considered a walkable space. When walked on it should add 5 sec to the timer we just made" "Make the vending machine sprites use VendingMachine.png as the image and when any other sprites step onto that tile, they should be visible over the machine" then "Make my vending machine sprite art larger to be a more appropriate size without changing my art"
+Result: Accepted. VendingMachineSprite now uses the correct png as a constant. a background player was added for GamePanel which is painted any other sprites so any sprite standing on a machine tile is shown on top. The vending machine sprite was resized and rendered as frutniture so it fits better.
+Verified by: run + test
+Went wrong: nothing
 
 
+-Add a new Sprite (StudentSprite) using Student.png as the image. It should have the same movement method as Culprit and spawn where the S are on the grid. These tiles should still be considered walkable
 
+-Ok now lets make a new Sprite "VendingMachine" Im currently working on the image. But this should be inside the grid bound and still be considered walkable
+-When only the RA sprite steps on the tile with the vending machine sprite and the vending machine is "full" make the vending machine look empty using my EmptyMachine.png. Only when the vending machien is not already empty. If they step on it before its empty add five seconds to the timer. not the timer that contributes to sprite movement
    
-### images/sources   
+
+### images/sources
 Used piskelapp sprite tool to draw all prites https://www.piskelapp.com/p/create/sprite/

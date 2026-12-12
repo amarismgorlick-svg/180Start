@@ -32,19 +32,44 @@ public class Main {
             // Initialize GamePanel to be a red
             GamePanel panel = new GamePanel(Color.decode("#DC143C"));
 
-            // Create the game grid and add GridSprite first
+            // Create the game grid and add GridSprite first, on the background
+            // layer so every character sprite paints on top of it.
             GameGrid gameGrid = new GameGrid();
-            panel.addSprite(new GridSprite(gameGrid));
+            panel.addBackgroundSprite(new GridSprite(gameGrid));
 
             // Add PixelSprites positioned by grid tile characters
             PixelSprite ra = new PixelSprite("RA.png", gameGrid, GameGrid.SPAWN);
             panel.addSprite(ra);
+            // The panel tracks the RA so it can detect the player stepping
+            // onto a stocked vending machine and pay out the time bonus.
+            panel.setPlayer(ra);
             PixelSprite culprit = new PixelSprite("Culprit.png", gameGrid, GameGrid.SPAWN_C);
             panel.addSprite(culprit);
             // The timer drives the Culprit's random walk; the RA sprite stays
             // purely keyboard-controlled and is intentionally not registered here.
             panel.addAutoSprite(culprit);
-            //panel.addSprite(new PixelSprite("Student.png", gameGrid, GameGrid.SPAWN_S));
+            // Add one StudentSprite per 'S' tile. Like the Culprit, each is
+            // registered as an auto-sprite so the game loop drives its random
+            // walk across walkable tiles (the 'S' tiles are walkable).
+            for (int[] s : gameGrid.findTiles(GameGrid.SPAWN_S)) {
+                StudentSprite student = new StudentSprite("Student.png", gameGrid, s[0], s[1]);
+                panel.addSprite(student);
+                panel.addAutoSprite(student);
+            }
+            // Add one VendingMachineSprite per 'V' tile. These are NOT
+            // registered as auto-sprites, so the game loop never moves them;
+            // the 'V' tiles are still walkable so the player can step onto
+            // the same cell (the vending-machine pickup effect is a later
+            // feature and is intentionally not wired up here yet). They live
+            // on the background layer, so any sprite that walks onto a 'V'
+            // tile is drawn on top of the machine and stays visible.
+            for (int[] v : gameGrid.findTiles(GameGrid.VENDING)) {
+                VendingMachineSprite vm = new VendingMachineSprite(gameGrid, v[0], v[1]);
+                panel.addBackgroundSprite(vm);
+                // Register with the panel so the game loop checks the player
+                // against this machine for the step-on time bonus.
+                panel.addVendingMachine(vm);
+            }
 
             // WASD moves the RA player one tile per press, only onto walkable tiles
             panel.bindKey(KeyEvent.VK_W, () -> ra.tryMove(-1, 0)); // up (forward)

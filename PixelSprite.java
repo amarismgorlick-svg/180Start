@@ -107,6 +107,22 @@ class PixelSprite implements Sprite {
     }
 
     /*
+     * PixelSprite constructor - positions sprite at an explicit grid cell.
+     * Used to spawn several sprites of the same tile type (e.g. every 'S')
+     * at their individual coordinates rather than all on the first match.
+     */
+    public PixelSprite(String filename, GameGrid grid, int row, int col) {
+        this.x = 0;
+        this.y = 0;
+        this.grid = grid;
+        this.tileChar = grid.tile(row, col);
+        this.gridPositioned = true;
+        this.curRow = row;
+        this.curCol = col;
+        this.image = loadImage(filename);
+    }
+
+    /*
      * Attempts to move the grid-positioned sprite by (dRow, dCol) tiles.
      * The move is rejected (and returns false) if the target tile is a wall
      * or out of bounds, so the sprite only walks on walkable tiles and
@@ -225,16 +241,55 @@ class PixelSprite implements Sprite {
         int px = (int) x;
         int py = (int) y; // was: (int) y - animationStep * scale
 
-        // Scale sprite to tile size when grid-positioned
+        // Scale sprite to tile size when grid-positioned. Subclasses can
+        // enlarge a sprite beyond one tile via renderScale(); the extra size
+        // grows symmetrically about the tile so the sprite stays centered on
+        // the cell it occupies.
         if (this.gridPositioned) {
             int tileSize = Math.min(frameW / this.grid.cols(), frameH / this.grid.rows());
-            g.drawImage(image, px, py, tileSize, tileSize, null);
+            int renderSize = Math.max(1, (int) Math.round(tileSize * renderScale()));
+            int pxOffset = (renderSize - tileSize) / 2;
+            int pyOffset = (renderSize - tileSize) / 2;
+            g.drawImage(image, px - pxOffset, py - pyOffset, renderSize, renderSize, null);
         } else {
             g.drawImage(image, px, py, this.image.getWidth(), this.image.getHeight(), null);
         }
 
         // Increment the animation loop (animation disabled)
         // this.animationStep += Math.max(1 * this.scale / 2, 1);
+    }
+
+    /*
+     * Replaces the sprite's image at runtime by loading a different file.
+     * Used for state changes such as a vending machine going from full to
+     * empty. Loads through the same disk-then-classpath fallback as the
+     * constructor, so a missing file leaves the current image unchanged
+     * rather than blanking the sprite.
+     */
+    protected void swapImage(String filename) {
+        BufferedImage next = loadImage(filename);
+        if (next != null) {
+            this.image = next;
+        }
+    }
+
+    /*
+     * Multiplier applied to the one-tile render size for grid-positioned
+     * sprites. Defaults to 1.0 (exactly one tile). Subclasses override this
+     * to draw larger art without modifying the source image or its tile.
+     */
+    protected double renderScale() {
+        return 1.0;
+    }
+
+    // Current grid row the sprite occupies, or -1 if not grid-positioned/set.
+    public int getRow() {
+        return this.curRow;
+    }
+
+    // Current grid column the sprite occupies, or -1 if not grid-positioned/set.
+    public int getCol() {
+        return this.curCol;
     }
 
     // Method to get x value for draw

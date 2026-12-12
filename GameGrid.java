@@ -10,6 +10,8 @@
  *   '.' empty floor (walkable)
  *   'R' player spawn point (walkable)
  *   'C' character spawn point (walkable)
+ *   'S' student spawn point (walkable)
+ *   'V' vending machine tile (walkable; a stationary sprite is drawn here)
  *
  * @author 
  * @version December 9, 2026
@@ -21,21 +23,23 @@ public class GameGrid {
     public static final char FLOOR = '.';
     public static final char SPAWN = 'R';
     public static final char SPAWN_C = 'C';
+    public static final char SPAWN_S = 'S';
+    public static final char VENDING = 'V';
 
     // Source layout. Every row must be the same width; validated at construction.
     // Border rows/columns are all walls so the maze is enclosed.
     private static final String[] layoutLevelOne = {
         "#########################",
-        "#...........#..........C#",
+        "#....S......#..........C#",
         "#..##..###..#..###..##..#",
-        "#.......................#",
+        "#.....V................V#",
         "#..##..#..#####..#..##..#",
         "#............#..........#",
-        "####..###...###......####",
+        "####..###...###..S...####",
         "#...........#...........#",
         "#..##..###..#..###..##..#",
         "#.......................#",
-        "#.......................#",
+        "#.................S.....#",
         "#R......................#",
         "#########################"
     };
@@ -117,6 +121,24 @@ public class GameGrid {
     }
 
     /**
+     * Finds every occurrence of the given tile character in the grid.
+     *
+     * @param target the tile character to search for
+     * @return a list of {row, col} arrays (empty if the character is absent)
+     */
+    public java.util.ArrayList<int[]> findTiles(char target) {
+        java.util.ArrayList<int[]> results = new java.util.ArrayList<>();
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == target) {
+                    results.add(new int[]{r, c});
+                }
+            }
+        }
+        return results;
+    }
+
+    /**
      * Converts a grid cell (row, col) to a pixel X coordinate,
      * using the same centering/scaling logic as GridSprite.
      *
@@ -150,10 +172,10 @@ public class GameGrid {
         return offsetY + row * tileSize;
     }
 
-    /** True if the cell is walkable (empty floor or any spawn point). */
+    /** True if the cell is walkable (empty floor, any spawn point, or vending tile). */
     public boolean isWalkable(int row, int col) {
         char t = tile(row, col);
-        return t == FLOOR || t == SPAWN || t == SPAWN_C;
+        return t == FLOOR || t == SPAWN || t == SPAWN_C || t == SPAWN_S || t == VENDING;
     }
 
     /** Renders the grid as a multi-line string for console inspection. */
