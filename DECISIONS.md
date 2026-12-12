@@ -68,12 +68,22 @@ Prompt(s): "Now make a new sprite (i havent made the image yet) that will be add
 Result: Accepted. VendingMachineSprite now uses the correct png as a constant. a background player was added for GamePanel which is painted any other sprites so any sprite standing on a machine tile is shown on top. The vending machine sprite was resized and rendered as frutniture so it fits better.
 Verified by: run + test
 Went wrong: nothing
+ai: no good
+### Entry 7 - Victory Condition
+Prompt(s): "Now lets make a victory condition, if the player steps on the same tile as the culprit at the same time (hit one another) then the player wins if this happens before the clock that doesnt control sprite movement hits 0"
+Result: Accepted. GamePanel now tracks the Culprit (setCulprit) and checks, at the top of every update tick, whether the RA and Culprit share a tile while the wall-clock round timer still has time left. On a match it sets playerWon, stops the game timer (freezing movement) and paints a "You caught the culprit! You win!" banner over the final frame.
+Verified by: compile (javac) + run
+Went wrong: nothing
 
+ 
 
 -Add a new Sprite (StudentSprite) using Student.png as the image. It should have the same movement method as Culprit and spawn where the S are on the grid. These tiles should still be considered walkable
+-Ok the Student sprites should be able to run into the RA as well and freeze the RA for  a few seconds. They shouldn't affect the Culprit and the vending machine. They will also continue to move after the RA freezes.
 
 -Ok now lets make a new Sprite "VendingMachine" Im currently working on the image. But this should be inside the grid bound and still be considered walkable
 -When only the RA sprite steps on the tile with the vending machine sprite and the vending machine is "full" make the vending machine look empty using my EmptyMachine.png. Only when the vending machien is not already empty. If they step on it before its empty add five seconds to the timer. not the timer that contributes to sprite movement
+
+-Now lets add another new sprite similar to the way the vending machine works called "Whistle" using my Whistle.png as the render. There should be one or two on the game map that when stepped on by RA (still a walkable tile) freeze the student sprites movement for a reasonable amount of time. Doesnt affect RA, Culprit, or clock. once stepped on it visibly dissapears and cant add that affect again
    
 
 ### images/sources

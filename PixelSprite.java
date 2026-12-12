@@ -38,6 +38,22 @@ class PixelSprite implements Sprite {
     private int backCol = -1;
     // Shared random source used for AI-style random neighbor movement.
     private final Random rng = new Random();
+    // When true, the keyboard-driven tryMove is rejected so the sprite cannot
+    // walk. Only affects manual movement; the AI random walk
+    // (tryMoveToRandomWalkableNeighbor) is intentionally left untouched so a
+    // frozen sprite that is also an auto-sprite keeps drifting. Used to freeze
+    // the RA player after it collides with a student.
+    private boolean frozen = false;
+    // When false, the AI random walk (tryMoveToRandomWalkableNeighbor) is
+    // rejected so the sprite stops wandering in place. This is the knob the
+    // whistle uses to immobilize the roaming students, complementing `frozen`
+    // (which only locks the keyboard-driven player). Defaults to true so every
+    // existing auto-sprite keeps drifting unless something turns it off.
+    private boolean autoMoveEnabled = true;
+    // When true the sprite renders nothing. Used by one-shot pickups such as
+    // the whistle, which vanish from the maze after being stepped on but must
+    // remain registered so the game loop can keep tracking their tile.
+    private boolean invisible = false;
 
     /*
      * PixelSprite constructor - takes an image filename, reads the image file and stores it.
@@ -129,6 +145,10 @@ class PixelSprite implements Sprite {
      * cannot leave the maze.
      */
     public boolean tryMove(int dRow, int dCol) {
+        // A frozen sprite ignores all keyboard movement until unfrozen.
+        if (this.frozen) {
+            return false;
+        }
         if (!this.gridPositioned) {
             return false;
         }
@@ -157,6 +177,11 @@ class PixelSprite implements Sprite {
      */
     public boolean tryMoveToRandomWalkableNeighbor() {
         if (!this.gridPositioned || this.curRow < 0 || this.curCol < 0) {
+            return false;
+        }
+        // A sprite with its auto-walk disabled stays put; the whistle uses this
+        // to freeze the roaming students for a set duration.
+        if (!this.autoMoveEnabled) {
             return false;
         }
         // Collect legal neighbors along with a selection weight for each.
@@ -232,8 +257,11 @@ class PixelSprite implements Sprite {
         //    this.animationStep = 0;
         //}
 
-        // Skip rendering if image failed to load
-        if (this.image == null) {
+        // Skip rendering if the sprite is intentionally hidden (e.g. a used
+        // whistle that has been removed from play) or if its image failed to
+        // load. Coordinates still update above so a hidden sprite keeps
+        // tracking its tile for any collision logic that relies on it.
+        if (this.invisible || this.image == null) {
             return;
         }
 
@@ -280,6 +308,47 @@ class PixelSprite implements Sprite {
      */
     protected double renderScale() {
         return 1.0;
+    }
+
+    /*
+     * Freezes or unfreezes this sprite. While frozen, keyboard-driven tryMove
+     * is rejected (the sprite cannot be walked) but the AI random walk is
+     * unaffected, and the round timer keeps running. Used to briefly immobilize
+     * the RA after it collides with a student.
+     */
+    public void setFrozen(boolean frozen) {
+        this.frozen = frozen;
+    }
+
+    // True while this sprite's manual movement is frozen.
+    public boolean isFrozen() {
+        return this.frozen;
+    }
+
+    /*
+     * Enables or disables the AI random walk for this sprite. When disabled,
+     * tryMoveToRandomWalkableNeighbor is rejected so the sprite stops drifting,
+     * while its tile state and rendering are otherwise untouched. Used by the
+     * whistle to temporarily freeze the roaming students.
+     */
+    public void setAutoMoveEnabled(boolean enabled) {
+        this.autoMoveEnabled = enabled;
+    }
+
+    // True while this sprite's AI random walk is allowed.
+    public boolean isAutoMoveEnabled() {
+        return this.autoMoveEnabled;
+    }
+
+    // Hides or shows this sprite. A hidden sprite still updates its position
+    // and remains tracked by the game loop, but paints nothing to the screen.
+    public void setInvisible(boolean invisible) {
+        this.invisible = invisible;
+    }
+
+    // True while this sprite is hidden from view.
+    public boolean isInvisible() {
+        return this.invisible;
     }
 
     // Current grid row the sprite occupies, or -1 if not grid-positioned/set.

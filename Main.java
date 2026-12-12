@@ -48,6 +48,9 @@ public class Main {
             // The timer drives the Culprit's random walk; the RA sprite stays
             // purely keyboard-controlled and is intentionally not registered here.
             panel.addAutoSprite(culprit);
+            // The panel tracks the Culprit so the game loop can detect the
+            // player stepping onto the same tile for the victory condition.
+            panel.setCulprit(culprit);
             // Add one StudentSprite per 'S' tile. Like the Culprit, each is
             // registered as an auto-sprite so the game loop drives its random
             // walk across walkable tiles (the 'S' tiles are walkable).
@@ -55,6 +58,9 @@ public class Main {
                 StudentSprite student = new StudentSprite("Student.png", gameGrid, s[0], s[1]);
                 panel.addSprite(student);
                 panel.addAutoSprite(student);
+                // Register with the panel so the game loop can detect the
+                // student colliding with the RA and freeze the player.
+                panel.addStudent(student);
             }
             // Add one VendingMachineSprite per 'V' tile. These are NOT
             // registered as auto-sprites, so the game loop never moves them;
@@ -69,6 +75,19 @@ public class Main {
                 // Register with the panel so the game loop checks the player
                 // against this machine for the step-on time bonus.
                 panel.addVendingMachine(vm);
+            }
+            // Add one WhistleSprite per 'W' tile, mirroring the vending machines:
+            // NOT registered as auto-sprites (the game loop never moves them), and
+            // placed on the background layer so any character that walks onto a 'W'
+            // tile is drawn on top and stays visible. When the RA steps on one, the
+            // panel freezes the roaming students for a short time and removes the
+            // whistle so it cannot trigger again.
+            for (int[] w : gameGrid.findTiles(GameGrid.WHISTLE)) {
+                WhistleSprite whistle = new WhistleSprite(gameGrid, w[0], w[1]);
+                panel.addBackgroundSprite(whistle);
+                // Register with the panel so the game loop checks the player
+                // against this whistle for the step-on student freeze.
+                panel.addWhistle(whistle);
             }
 
             // WASD moves the RA player one tile per press, only onto walkable tiles

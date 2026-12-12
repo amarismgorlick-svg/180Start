@@ -49,6 +49,61 @@ class GamePanel extends JPanel {
     private PixelSprite player;
     private final ArrayList<VendingMachineSprite> vendingMachines = new ArrayList<>();
 
+    /*
+     * The Culprit sprite, tracked separately from the other wandering
+     * auto-sprites (students). The game loop checks the player against the
+     * Culprit every tick; if they ever occupy the same tile before the round
+     * countdown hits zero, the player wins and the game freezes. Null until
+     * wired up in Main, in which case the win check is a no-op.
+     */
+    private PixelSprite culprit;
+
+    /*
+     * The student sprites that roam the maze. When one steps onto the same tile
+     * as the player (the RA), the player is frozen in place for a few seconds.
+     * Kept as a list so the game loop can test the player against every student
+     * each tick. Students are unaffected by the freeze and keep wandering (they
+     * are auto-sprites driven independently); only the player's manual movement
+     * is locked. Tracked separately from the Culprit and vending machines, which
+     * the student freeze intentionally does NOT touch.
+     */
+    private final ArrayList<StudentSprite> students = new ArrayList<>();
+
+    // How long (seconds) the player stays frozen after colliding with a student.
+    private static final int PLAYER_FREEZE_SECONDS = 3;
+
+    // Wall-clock instant (System.currentTimeMillis()) at which the player's
+    // freeze expires and they can move again. 0 means not frozen.
+    private long playerFrozenUntilMillis = 0;
+
+    /*
+     * The whistle sprites scattered on the map. When the RA player steps onto an
+     * available whistle, all student sprites stop wandering for a short time and
+     * the whistle disappears (it can never trigger again). Kept as a list so the
+     * game loop can test the player against every whistle each tick. The effect
+     * is the mirror of the student freeze: it immobilizes the roaming students,
+     * and intentionally does NOT affect the RA player, the Culprit, or the round
+     * countdown. Tracked separately from vending machines, which have their own
+     * (time-bonus) effect.
+     */
+    private final ArrayList<WhistleSprite> whistles = new ArrayList<>();
+
+    // How long (seconds) the students stay frozen after a whistle is blown.
+    private static final int STUDENT_FREEZE_SECONDS = 4;
+
+    // Wall-clock instant (System.currentTimeMillis()) at which the students'
+    // freeze expires and they resume wandering. 0 means not frozen.
+    private long studentsFrozenUntilMillis = 0;
+
+    // Set true the instant the player catches the Culprit in time. Freezes
+    // movement and switches the panel into its victory display state.
+    private boolean playerWon = false;
+
+    // Set true the instant the round countdown hits zero without the player
+    // having caught the Culprit. Mirrors playerWon: the culprit slipped away,
+    // so movement freezes and the panel switches into its defeat display state.
+    private boolean playerLost = false;
+
     // Seconds added to the round countdown each time the player uses a
     // stocked vending machine.
     private static final int VENDING_TIME_BONUS_SECONDS = 5;
@@ -92,6 +147,27 @@ class GamePanel extends JPanel {
      * unchanged; this method enables future timer-driven sprite updates.
      */
     private void update() {
+        // Once the round has ended (win or loss), freeze all movement.
+        // (The final repaint showing the end-of-round overlay already happened
+        // on the tick that set the flag.)
+        if (this.playerWon || this.playerLost) {
+            return;
+        }
+        // Lose check runs first: if the clock has run out, the culprit has
+        // escaped in the chaos and the round is over before any collision or
+        // movement on this tick can be considered.
+        checkTimeUp();
+        if (this.playerLost) {
+            return;
+        }
+        // Victory check runs BEFORE any movement this tick, so a collision is
+        // caught even if the Culprit would wander off the shared tile on this
+        // same tick (whether the player stepped onto it between ticks, or the
+        // Culprit stepped onto the player on a previous tick).
+        checkCulpritCollision();
+        if (this.playerWon) {
+            return;
+        }
         // Throttle auto-movement so sprites don't slide every repaint frame.
         // The rest of the loop (and any keyboard-driven sprite moves) are
         // rendered by the repaint that immediately follows this call.
@@ -106,6 +182,75 @@ class GamePanel extends JPanel {
         // is standing on a stocked vending machine and, if so, empty it and
         // award the time bonus once.
         checkVendingMachineCollisions();
+        // Independent of the move throttle: every tick, see whether the player
+        // is standing on an available whistle and, if so, freeze the students
+        // and remove the whistle from play.
+        checkWhistleCollisions();
+        // Independent of the move throttle: keep the player frozen/unfrozen as
+        // students collide with them and as the freeze duration elapses. Runs
+        // after the auto-move step so a student that just stepped onto the
+        // player's tile this tick triggers the freeze immediately.
+        updatePlayerFreeze();
+        // Release the students' whistle freeze once its deadline elapses so they
+        // resume their random walk.
+        updateStudentFreeze();
+    }
+
+    /*
+     * Detects the win condition: the RA player sharing the Culprit's tile
+     * while the round countdown still has time left. Stepping onto each other
+     * at any point before the clock hits zero wins; if the clock has already
+     * run out, the collision no longer counts.
+     */
+    private void checkCulpritCollision() {
+        if (this.player == null || this.culprit == null) {
+            return;
+        }
+        // Winning is only possible while the round timer has not expired.
+        if (isTimeUp()) {
+            return;
+        }
+        int pRow = this.player.getRow();
+        int pCol = this.player.getCol();
+        if (pRow < 0 || pCol < 0) {
+            return;
+        }
+        if (this.culprit.getRow() == pRow && this.culprit.getCol() == pCol) {
+            this.playerWon = true;
+            // Stop the loop so nothing else moves; the repaint scheduled after
+            // this update() draws the final frame with the victory overlay.
+            this.gameTimer.stop();
+        }
+    }
+
+    /*
+     * Detects the lose condition: the round countdown reaching zero before the
+     * player caught the Culprit. The culprit escapes in the chaos of the alarm,
+     * so we freeze the loop; the repaint scheduled after this update() draws
+     * the final frame with the defeat overlay.
+     */
+    private void checkTimeUp() {
+        if (!isTimeUp()) {
+            return;
+        }
+        this.playerLost = true;
+        this.gameTimer.stop();
+    }
+
+    // True once the player has caught the Culprit before time ran out.
+    public boolean isPlayerWon() {
+        return this.playerWon;
+    }
+
+    // True once the round timer has run out without the player catching the
+    // Culprit (i.e. the culprit escaped).
+    public boolean isPlayerLost() {
+        return this.playerLost;
+    }
+
+    // Sets the Culprit sprite that the win condition tracks against the player.
+    public void setCulprit(PixelSprite culprit) {
+        this.culprit = culprit;
     }
 
     /*
@@ -128,6 +273,114 @@ class GamePanel extends JPanel {
             if (vm.isStocked() && vm.getRow() == pRow && vm.getCol() == pCol) {
                 addTimeSeconds(VENDING_TIME_BONUS_SECONDS);
                 vm.empty();
+            }
+        }
+    }
+
+    // Registers a student so the game loop can detect it colliding with the
+    // player and apply the freeze.
+    public void addStudent(StudentSprite student) {
+        this.students.add(student);
+    }
+
+    // Registers a whistle so the game loop can detect the player stepping on it.
+    public void addWhistle(WhistleSprite whistle) {
+        this.whistles.add(whistle);
+    }
+
+    /*
+     * Detects the RA player standing on the same tile as an available whistle.
+     * Only the player triggers the effect (students wandering over a whistle do
+     * nothing). The first time the player lands on an available whistle, every
+     * student is frozen in place for STUDENT_FREEZE_SECONDS and the whistle is
+     * removed from view so it cannot pay out again. The player, the Culprit, and
+     * the round countdown are deliberately left untouched.
+     */
+    private void checkWhistleCollisions() {
+        if (this.player == null || this.whistles.isEmpty()) {
+            return;
+        }
+        int pRow = this.player.getRow();
+        int pCol = this.player.getCol();
+        if (pRow < 0 || pCol < 0) {
+            return;
+        }
+        for (WhistleSprite w : this.whistles) {
+            if (w.isAvailable() && w.getRow() == pRow && w.getCol() == pCol) {
+                freezeStudents(STUDENT_FREEZE_SECONDS);
+                w.use();
+            }
+        }
+    }
+
+    /*
+     * Freezes all roaming students for the given number of seconds by disabling
+     * their auto-walk and pushing out the wall-clock deadline at which they
+     * resume. Re-blowing (a later whistle) simply extends the deadline, so the
+     * longest active freeze always wins. The student freeze only locks the
+     * AI random walk; the RA player's keyboard movement, the Culprit, and the
+     * round countdown are not affected here.
+     */
+    private void freezeStudents(int seconds) {
+        if (this.students.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long until = now + seconds * 1000L;
+        // Extend (never shorten) the active freeze window.
+        this.studentsFrozenUntilMillis = Math.max(this.studentsFrozenUntilMillis, until);
+        for (StudentSprite student : this.students) {
+            student.setAutoMoveEnabled(false);
+        }
+    }
+
+    /*
+     * Releases the student freeze once its wall-clock deadline passes by
+     * re-enabling each student's auto-walk. Runs every tick and is cheap when no
+     * freeze is active (students are already moving). Independent of the
+     * player's own freeze and of the round countdown.
+     */
+    private void updateStudentFreeze() {
+        if (this.students.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (this.studentsFrozenUntilMillis != 0 && now >= this.studentsFrozenUntilMillis) {
+            this.studentsFrozenUntilMillis = 0;
+            for (StudentSprite student : this.students) {
+                student.setAutoMoveEnabled(true);
+            }
+        }
+    }
+
+    /*
+     * Manages the player freeze triggered by student collisions. Each tick it
+     * first releases the freeze once the wall-clock deadline passes, then
+     * re-freezes the player if any student currently shares their tile (which
+     * also refreshes the deadline). The freeze only locks the player's manual
+     * keyboard movement; students keep wandering, and the round countdown is
+     * unaffected. The Culprit and vending machines are never touched here.
+     */
+    private void updatePlayerFreeze() {
+        if (this.player == null || this.students.isEmpty()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        // Release the freeze if its deadline has passed.
+        if (this.player.isFrozen() && now >= this.playerFrozenUntilMillis) {
+            this.player.setFrozen(false);
+        }
+        // Re-freeze (and refresh the deadline) if any student shares the tile.
+        int pRow = this.player.getRow();
+        int pCol = this.player.getCol();
+        if (pRow < 0 || pCol < 0) {
+            return;
+        }
+        for (StudentSprite student : this.students) {
+            if (student.getRow() == pRow && student.getCol() == pCol) {
+                this.player.setFrozen(true);
+                this.playerFrozenUntilMillis = now + PLAYER_FREEZE_SECONDS * 1000L;
+                break;
             }
         }
     }
@@ -244,6 +497,36 @@ class GamePanel extends JPanel {
         for (Sprite s : sprites) {
             s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
         }
+        // Victory overlay: drawn last so it covers the frozen final frame.
+        if (this.playerWon) {
+            drawCenteredBanner(g, "You caught the South Hall Smoker! You win!");
+        } else if (this.playerLost) {
+            drawCenteredBanner(g, "The South Hall Smoker escaped in the chaos of the alarm. You lose!");
+        }
+    }
+
+    /*
+     * Paints a semi-transparent banner across the middle of the panel with the
+     * given message centered on it. Used by the victory (and, later, loss)
+     * end-of-round states.
+     */
+    private void drawCenteredBanner(Graphics g, String message) {
+        int w = getWidth();
+        int h = getHeight();
+        int bannerHeight = Math.max(60, h / 6);
+        int bannerY = (h - bannerHeight) / 2;
+
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setColor(new Color(0, 0, 0, 180));
+        g2.fillRect(0, bannerY, w, bannerHeight);
+
+        g2.setColor(Color.WHITE);
+        g2.setFont(getFont().deriveFont(Font.BOLD, bannerHeight * 0.35f));
+        FontMetrics fm = g2.getFontMetrics();
+        int textX = (w - fm.stringWidth(message)) / 2;
+        int textY = bannerY + (bannerHeight - fm.getHeight()) / 2 + fm.getAscent();
+        g2.drawString(message, textX, textY);
+        g2.dispose();
     }
 
 }

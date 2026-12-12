@@ -12,8 +12,10 @@
  *   'C' character spawn point (walkable)
  *   'S' student spawn point (walkable)
  *   'V' vending machine tile (walkable; a stationary sprite is drawn here)
+ *   'W' whistle tile (walkable; a stationary sprite is drawn here; stepping on
+ *       it freezes the students and removes the whistle)
  *
- * @author 
+ * @author
  * @version December 9, 2026
  */
 public class GameGrid {
@@ -25,6 +27,7 @@ public class GameGrid {
     public static final char SPAWN_C = 'C';
     public static final char SPAWN_S = 'S';
     public static final char VENDING = 'V';
+    public static final char WHISTLE = 'W';
 
     // Source layout. Every row must be the same width; validated at construction.
     // Border rows/columns are all walls so the maze is enclosed.
@@ -34,11 +37,11 @@ public class GameGrid {
         "#..##..###..#..###..##..#",
         "#.....V................V#",
         "#..##..#..#####..#..##..#",
-        "#............#..........#",
+        "#.W..........#..........#",
         "####..###...###..S...####",
         "#...........#...........#",
         "#..##..###..#..###..##..#",
-        "#.......................#",
+        "#...........W...........#",
         "#.................S.....#",
         "#R......................#",
         "#########################"
@@ -172,10 +175,10 @@ public class GameGrid {
         return offsetY + row * tileSize;
     }
 
-    /** True if the cell is walkable (empty floor, any spawn point, or vending tile). */
+    /** True if the cell is walkable (empty floor, any spawn point, vending, or whistle tile). */
     public boolean isWalkable(int row, int col) {
         char t = tile(row, col);
-        return t == FLOOR || t == SPAWN || t == SPAWN_C || t == SPAWN_S || t == VENDING;
+        return t == FLOOR || t == SPAWN || t == SPAWN_C || t == SPAWN_S || t == VENDING || t == WHISTLE;
     }
 
     /** Renders the grid as a multi-line string for console inspection. */
