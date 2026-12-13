@@ -7,8 +7,10 @@ import javax.imageio.ImageIO;
 /**
  * GridSprite class
  * Implements Sprite to render a GameGrid as a tiled maze.
- * Walls are drawn in gray; walkable floor tiles are drawn using the
- * FloorTile.png artwork (scaled to each tile), falling back to a solid
+ * Walls are drawn as beveled gray blocks with a subtle vertical gradient and
+ * edge highlights/shadows, so contiguous wall runs read as a single extruded
+ * maze structure rather than flat tiles; walkable floor tiles are drawn using
+ * the FloorTile.png artwork (scaled to each tile), falling back to a solid
  * black fill if that image cannot be loaded.
  * The grid is scaled to fit the provided frame dimensions.
  *
@@ -27,7 +29,13 @@ class GridSprite implements Sprite {
     private double y;
 
     // Colors for tiles
-    private static final Color WALL_COLOR = Color.GRAY;
+    // Walls use a small palette so each block can be shaded with a vertical
+    // gradient plus beveled edges (highlight toward the light source at the
+    // top-left, shadow toward the bottom-right).
+    private static final Color WALL_TOP = new Color(120, 126, 138);
+    private static final Color WALL_BOTTOM = new Color(74, 79, 90);
+    private static final Color WALL_HIGHLIGHT = new Color(168, 176, 190);
+    private static final Color WALL_SHADOW = new Color(44, 47, 56);
     private static final Color FLOOR_COLOR = Color.BLACK;
 
     // Artwork drawn on every walkable floor tile, scaled to the tile size.
@@ -87,8 +95,10 @@ class GridSprite implements Sprite {
     /**
      * Draws the grid scaled to fit within frameW x frameH.
      * Each tile is rendered as a filled rectangle:
-     *   - Walls are gray
-     *   - Walkable tiles (floor, spawn) are black
+     *   - Walls are shaded gray blocks with beveled edges and a vertical
+     *     gradient. Edge highlights/shadows are only drawn where the wall is
+     *     exposed to a walkable tile, so contiguous walls read as one structure.
+     *   - Walkable tiles (floor, spawn) are black (with floor artwork when present)
      *
      * @param g       the Graphics2D context
      * @param x       the top-left x offset in pixels
@@ -123,8 +133,7 @@ class GridSprite implements Sprite {
                 int py = offsetY + row * tileSize;
 
                 if (grid.isWall(row, col)) {
-                    g.setColor(WALL_COLOR);
-                    g.fillRect(px, py, tileSize, tileSize);
+                    drawWallTile(g, row, col, px, py, tileSize);
                 } else {
                     // Lay down the solid floor color first so any transparent
                     // parts of the tile artwork (and sub-pixel seams between
@@ -140,6 +149,57 @@ class GridSprite implements Sprite {
                     }
                 }
             }
+        }
+    }
+
+    /*
+     * Draws a single wall tile with a vertical gradient and beveled edges so
+     * contiguous walls read as one extruded structure rather than a flat gray
+     * field. Highlights are painted on the top and left edges (light source
+     * assumed to be the top-left) and shadows on the bottom and right edges,
+     * but only where that edge is exposed to a walkable tile. Edges shared
+     * with another wall tile are skipped so internal seams disappear and long
+     * wall runs look like single solid blocks.
+     */
+    private void drawWallTile(Graphics2D g, int row, int col,
+                              int px, int py, int tileSize) {
+        // Base fill: vertical gradient gives the block a soft shaded look.
+        g.setPaint(new GradientPaint(
+            px, py, WALL_TOP,
+            px, py + tileSize, WALL_BOTTOM));
+        g.fillRect(px, py, tileSize, tileSize);
+
+        // Bevel thickness scales with tile size so it stays visible on small
+        // tiles without overwhelming large ones.
+        int bevel = Math.max(1, tileSize / 8);
+
+        boolean topExposed    = !grid.isWall(row - 1, col);
+        boolean leftExposed   = !grid.isWall(row, col - 1);
+        boolean bottomExposed = !grid.isWall(row + 1, col);
+        boolean rightExposed  = !grid.isWall(row, col + 1);
+
+        // Highlight edges (top and left).
+        g.setColor(WALL_HIGHLIGHT);
+        if (topExposed) {
+            g.fillRect(px, py, tileSize, bevel);
+        }
+        if (leftExposed) {
+            // Inset vertically so the corner joins the top/bottom strips cleanly.
+            int topPad = topExposed ? bevel : 0;
+            int botPad = bottomExposed ? bevel : 0;
+            g.fillRect(px, py + topPad, bevel, tileSize - topPad - botPad);
+        }
+
+        // Shadow edges (bottom and right).
+        g.setColor(WALL_SHADOW);
+        if (bottomExposed) {
+            g.fillRect(px, py + tileSize - bevel, tileSize, bevel);
+        }
+        if (rightExposed) {
+            int topPad = topExposed ? bevel : 0;
+            int botPad = bottomExposed ? bevel : 0;
+            g.fillRect(px + tileSize - bevel, py + topPad,
+                       bevel, tileSize - topPad - botPad);
         }
     }
 

@@ -247,6 +247,49 @@ public class GameGrid {
         return t == FLOOR || t == SPAWN || t == SPAWN_C || t == SPAWN_S || t == VENDING || t == WHISTLE;
     }
 
+    /**
+     * Breadth-first-search distance field: for every walkable cell, the minimum
+     * number of orthogonal steps needed to reach it from (startRow, startCol),
+     * travelling only across walkable tiles. Cells that are walls or simply
+     * unreachable from the start are recorded as -1.
+     *
+     * This is the core of the culprit's "shortest route away" behaviour: the
+     * CulpritSprite treats the player's tile as the start, then repeatedly steps
+     * onto the neighbour with the LARGEST distance value, which makes it flee
+     * along a genuine shortest path around the walls rather than sliding
+     * straight through them.
+     *
+     * @param startRow the BFS source row (should be walkable)
+     * @param startCol the BFS source column (should be walkable)
+     * @return a rows x cols array of step counts, -1 for walls/unreachable
+     */
+    public int[][] distanceField(int startRow, int startCol) {
+        int[][] dist = new int[rows][cols];
+        for (int[] row : dist) {
+            java.util.Arrays.fill(row, -1);
+        }
+        if (!isWalkable(startRow, startCol)) {
+            return dist;
+        }
+        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
+        dist[startRow][startCol] = 0;
+        queue.add(new int[] { startRow, startCol });
+        final int[][] deltas = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
+        while (!queue.isEmpty()) {
+            int[] cell = queue.poll();
+            int here = dist[cell[0]][cell[1]];
+            for (int[] d : deltas) {
+                int r = cell[0] + d[0];
+                int c = cell[1] + d[1];
+                if (isWalkable(r, c) && dist[r][c] == -1) {
+                    dist[r][c] = here + 1;
+                    queue.add(new int[] { r, c });
+                }
+            }
+        }
+        return dist;
+    }
+
     /** Renders the grid as a multi-line string for console inspection. */
     @Override
     public String toString() {

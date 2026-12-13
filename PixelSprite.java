@@ -459,6 +459,13 @@ class PixelSprite implements Sprite {
         return this.invisible;
     }
 
+    // The grid this sprite is positioned on, or null if not grid-positioned.
+    // Exposed so subclasses (e.g. the fleeing Culprit) can run their own
+    // grid-aware logic such as pathfinding against the player's tile.
+    protected GameGrid getGrid() {
+        return this.grid;
+    }
+
     // Current grid row the sprite occupies, or -1 if not grid-positioned/set.
     public int getRow() {
         return this.curRow;

@@ -71,7 +71,13 @@ public class Main {
                 root.add(panel, GAME_CARD);
                 cardLayout.show(root, GAME_CARD);
                 panel.startGame();
-                panel.requestFocusInWindow();
+                // Re-assert focus on the game panel AFTER the card layout has
+                // performed its show/validate pass. Calling requestFocusInWindow()
+                // synchronously here can silently fail because the panel is not yet
+                // displayable/focusable in its new position; deferring to the end of
+                // the event queue guarantees WASD works immediately without the
+                // player having to click the screen first.
+                SwingUtilities.invokeLater(panel::requestFocusInWindow);
             };
 
             titleScreen.getStartButton().addActionListener(
@@ -95,8 +101,50 @@ public class Main {
             // the player can still restore/resize if they prefer the compact size.
             frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
             frame.setLocationRelativeTo(null);
+
+            // When the window is maximized, restored, re-activated (e.g. clicking
+            // its taskbar entry) or resized, the OS title-bar control briefly holds
+            // focus, which strands the GamePanel's WHEN_IN_FOCUSED_WINDOW key
+            // bindings and forces the player to click the screen before WASD works.
+            // Route focus straight back to the active game panel on every such event.
+            final GamePanel[] active = currentGame;
+            java.awt.event.ComponentListener focusRestorer = new java.awt.event.ComponentAdapter() {
+                @Override
+                public void componentResized(java.awt.event.ComponentEvent e) {
+                    refocus(active[0]);
+                }
+                @Override
+                public void componentShown(java.awt.event.ComponentEvent e) {
+                    refocus(active[0]);
+                }
+            };
+            frame.addComponentListener(focusRestorer);
+            frame.addWindowListener(new java.awt.event.WindowAdapter() {
+                @Override
+                public void windowActivated(java.awt.event.WindowEvent e) {
+                    refocus(active[0]);
+                }
+            });
+
             frame.setVisible(true);
+            // Initial grab once the window is real (covers the launch-maximized case
+            // when the game is later started from the title screen).
+            refocus(currentGame[0]);
         });
+    }
+
+    /*
+     * Safely returns keyboard focus to the currently-mounted game panel (if any)
+     * by deferring the request to the end of the event queue. Called whenever the
+     * window is resized/maximized/re-activated so WASD keeps working without the
+     * player needing to click the screen first. No-op when null (e.g. on the
+     * title screen).
+     */
+    private static void refocus(GamePanel panel) {
+        if (panel == null) {
+            return;
+        }
+        SwingUtilities.invokeLater(panel::requestFocusInWindow);
     }
 
     /*
@@ -120,6 +168,9 @@ public class Main {
         panel.addSprite(ra);
         panel.setPlayer(ra);
         CulpritSprite culprit = new CulpritSprite("Culprit.png", gameGrid, GameGrid.SPAWN_C);
+        // The culprit flees the RA along the shortest route away, so wire the
+        // player into it (see CulpritSprite.tryMoveToRandomWalkableNeighbor).
+        culprit.setPlayer(ra);
         panel.addSprite(culprit);
         panel.addAutoSprite(culprit);
         panel.setCulprit(culprit);
