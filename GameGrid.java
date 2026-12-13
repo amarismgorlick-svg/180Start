@@ -29,14 +29,33 @@ public class GameGrid {
     public static final char VENDING = 'V';
     public static final char WHISTLE = 'W';
 
-    // Total number of playable levels. The current levels are 2 and 3 (the
-    // original layout became Level 2; a new layout was added as Level 3).
-    public static final int MIN_LEVEL = 2;
+    // Total number of playable levels. Level 1 is a short, open introduction
+    // (fewer students and power-ups); the original layout is Level 2; the new,
+    // more labyrinthine layout is Level 3.
+    public static final int MIN_LEVEL = 1;
     public static final int MAX_LEVEL = 3;
 
     // Source layouts. Every row must be the same width; validated at construction.
     // Border rows/columns are all walls so each maze is enclosed. Layouts are
     // keyed by level number; layoutForLevel() maps a level to its source rows.
+
+    // Level 1 (introduction map). Deliberately simple: wide, mostly open floor
+    // so a new player can learn the controls and the chase before the tighter
+    // mazes. It keeps every tile type (one 'R', one 'C', some 'S', 'V', 'W') so
+    // all game rules function identically, but with fewer students (2) and
+    // fewer power-ups (1 vending machine, 1 whistle) than later levels.
+    private static final String[] layoutLevelOne = {
+        "#########################",
+        "#R..........#..........C#",
+        "#.......................#",
+        "#.....S.....#.....W.....#",
+        "#...........#...........#",
+        "####....#########....####",
+        "#...........#...........#",
+        "#.....V.....#.....S.....#",
+        "#...........#...........#",
+        "#########################"
+    };
 
     // Level 2 (the original map).
     private static final String[] layoutLevelTwo = {
@@ -80,8 +99,8 @@ public class GameGrid {
      * receives a valid, enclosed maze.
      */
     public static String[] layoutForLevel(int level) {
-        if (level <= MIN_LEVEL) {
-            return layoutLevelTwo;
+        if (level <= 1) {
+            return layoutLevelOne;
         }
         if (level >= MAX_LEVEL) {
             return layoutLevelThree;

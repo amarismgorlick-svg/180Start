@@ -118,19 +118,24 @@ class GamePanel extends JPanel {
      */
     // Per-level round length, in seconds. Levels share all rules but get a
     // different timer, so the countdown (and thus difficulty) varies by level.
-    // The original map is now Level 2; the new, more labyrinthine map is Level 3
-    // and gets a tighter clock.
+    // Level 1 is the open introduction map and gets the most generous clock;
+    // the original map is now Level 2; the new, more labyrinthine map is Level 3
+    // and gets the tightest clock.
+    private static final int LEVEL_ONE_DURATION_SECONDS = 90;
     private static final int LEVEL_TWO_DURATION_SECONDS = 60;
     private static final int LEVEL_THREE_DURATION_SECONDS = 45;
 
     /*
      * Round length (in seconds) for a given level. Anything at or beyond the
-     * final level uses the final level's duration; the earliest level (and any
-     * lower value) uses the Level 2 duration.
+     * final level uses the final level's duration; Level 1 (the introduction,
+     * and any lower value) uses the most generous duration; otherwise Level 2.
      */
     public static int roundDurationSecondsForLevel(int level) {
         if (level >= GameGrid.MAX_LEVEL) {
             return LEVEL_THREE_DURATION_SECONDS;
+        }
+        if (level <= 1) {
+            return LEVEL_ONE_DURATION_SECONDS;
         }
         return LEVEL_TWO_DURATION_SECONDS;
     }
@@ -300,15 +305,19 @@ class GamePanel extends JPanel {
     private void layoutEndOfRoundButtons() {
         int w = getWidth();
         int h = getHeight();
-        // Match the vertical geometry used by drawCenteredBanner so the button
-        // sits right under the banner rather than overlapping its text.
+        // Match the vertical geometry used by drawCenteredBanner so the buttons
+        // sit right under the banner rather than overlapping its text.
         int bannerHeight = Math.max(60, h / 6);
         int bannerBottom = (h - bannerHeight) / 2 + bannerHeight;
         int by = bannerBottom + 20;
-        for (JButton b : new JButton[] { returnToTitleButton, nextLevelButton }) {
+        // A win can reveal both buttons at once (Next Level on top, Return to
+        // Title below it), so lay them out in that order and advance `by` past
+        // each visible button so they stack vertically instead of overlapping.
+        for (JButton b : new JButton[] { nextLevelButton, returnToTitleButton }) {
             if (b != null && b.isVisible()) {
                 Dimension pref = b.getPreferredSize();
                 b.setBounds((w - pref.width) / 2, by, pref.width, pref.height);
+                by += pref.height + 12;
             }
         }
     }
@@ -394,18 +403,50 @@ class GamePanel extends JPanel {
             return;
         }
         if (this.culprit.getRow() == pRow && this.culprit.getCol() == pCol) {
-            this.playerWon = true;
-            // Stop the loop so nothing else moves; the repaint scheduled after
-            // this update() draws the final frame with the victory overlay.
-            this.gameTimer.stop();
-            // If there is a further level, reveal the Next Level button so the
-            // player can advance. On the final level we leave it hidden and the
-            // victory banner reads as the end of the game.
-            if (nextLevelButton != null && hasNextLevel()) {
-                nextLevelButton.setVisible(true);
-                layoutEndOfRoundButtons();
-            }
+            applyWinState();
         }
+    }
+
+    /*
+     * Switches the panel into its victory display state: stops the loop, flags
+     * the win, and reveals the appropriate end-of-round button (Next Level on a
+     * mid-game win, Return to Title once the whole game is won). Shared by the
+     * catch-the-Culprit collision check and the Q skip on the final level.
+     */
+    private void applyWinState() {
+        if (this.playerWon) {
+            return;
+        }
+        this.playerWon = true;
+        // Stop the loop so nothing else moves; the repaint scheduled after
+        // this update() draws the final frame with the victory overlay.
+        this.gameTimer.stop();
+        if (hasNextLevel()) {
+            // Mid-game win: only offer to advance. The Next Level button
+            // runs its onNextLevel callback (wired in Main) to build and
+            // start the following level's panel.
+            if (nextLevelButton != null) {
+                nextLevelButton.setVisible(true);
+            }
+        } else if (returnToTitleButton != null) {
+            // Whole game won (final level): the game is complete, so reveal
+            // the Return to Title button. Its onReturnToTitle callback (wired
+            // in Main) swaps to the title card and drops this finished panel,
+            // letting the Start button begin a fresh run with all the same
+            // rules. Next Level stays hidden since there is no further level.
+            returnToTitleButton.setVisible(true);
+        }
+        layoutEndOfRoundButtons();
+        repaint();
+    }
+
+    /*
+     * Public hook used by the Q skip on the final level (wired in Main): it makes
+     * the panel behave exactly as if the player had won, showing the victory
+     * overlay and the Return to Title button. No-op if a win is already set.
+     */
+    public void triggerWin() {
+        applyWinState();
     }
 
     /*
@@ -420,12 +461,16 @@ class GamePanel extends JPanel {
         }
         this.playerLost = true;
         this.gameTimer.stop();
-        // Reveal the Return-to-Title button so the player can replay. The timer
-        // action still repaints once after this update() returns (drawing the
-        // defeat banner); the button is a child component shown on top of it.
+        // Reveal the Return-to-Title button so the player can replay (back to the
+        // title screen) on any level. Make it visible BEFORE laying it out: the
+        // layout helper only positions buttons that are already visible, so
+        // showing it first guarantees it gets real bounds under the null layout
+        // and is actually clickable. The timer still repaints once after this
+        // update() returns, drawing the defeat banner; the button is a child
+        // component shown on top of it.
         if (returnToTitleButton != null) {
-            layoutReturnToTitleButton();
             returnToTitleButton.setVisible(true);
+            layoutReturnToTitleButton();
         }
     }
 

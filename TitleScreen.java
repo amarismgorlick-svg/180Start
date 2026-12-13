@@ -42,7 +42,6 @@ class TitleScreen extends JPanel {
     private static final String[][] CONTROLS = {
             {"WASD", "Move the RA"},
             {"Q", "Skip to the next level"},
-            {"R", "Restart the level"},
     };
 
     // --- Colours (old-west paper + ink) ------------------------------------
@@ -229,47 +228,48 @@ class TitleScreen extends JPanel {
     }
 
     /*
-     * The "CONTROLS" sub-heading followed by one line per control. The block is
-     * left-aligned internally (so the key/description pairs line up on a column)
-     * but the GridBag row centring places the whole block in the middle.
+     * The "CONTROLS" sub-heading followed by one line per control. Every row of
+     * the block is horizontally centred so it lines up with the rest of the
+     * poster column. Each control is rendered as a single line ("KEY - what it
+     * does") in one consistent font size, which both centres it cleanly and
+     * removes the uneven letter spacing the old two-column key/description
+     * layout produced (short keys like "Q" left a wide gap before the dash).
      */
     private JComponent buildControls() {
+        // One centred column; every row uses CENTER so the text stays aligned
+        // with the heading above and the rest of the poster.
         JPanel block = new JPanel(new GridBagLayout());
         block.setOpaque(false);
 
+        // Keep all control text the same size, matching the description blurb.
+        final Font ctrlFont = new Font(POSTER_FONT, Font.PLAIN, 16);
+        final Font headingFont = new Font(POSTER_FONT, Font.BOLD, 16);
+
         JLabel heading = new JLabel(CONTROLS_HEADING);
-        heading.setFont(new Font(POSTER_FONT, Font.BOLD, 18));
+        heading.setFont(headingFont);
         heading.setForeground(INK);
         GridBagConstraints hg = new GridBagConstraints();
         hg.gridx = 0;
         hg.gridy = 0;
-        hg.gridwidth = 2;
-        hg.anchor = GridBagConstraints.WEST;
-        hg.insets = new Insets(0, 0, 10, 0);
+        hg.anchor = GridBagConstraints.CENTER;
+        hg.insets = new Insets(0, 0, 8, 0);
         block.add(heading, hg);
 
         int r = 1;
         for (String[] ctrl : CONTROLS) {
-            JLabel key = new JLabel(ctrl[0]);
-            key.setFont(new Font(POSTER_FONT, Font.BOLD, 15));
-            key.setForeground(INK);
-            GridBagConstraints kg = new GridBagConstraints();
-            kg.gridx = 0;
-            kg.gridy = r;
-            kg.anchor = GridBagConstraints.EAST;
-            kg.insets = new Insets(0, 0, 4, 10);
-            block.add(key, kg);
-
-            JLabel desc = new JLabel("- " + ctrl[1]);
-            desc.setFont(new Font(POSTER_FONT, Font.PLAIN, 15));
-            desc.setForeground(INK);
-            GridBagConstraints dg = new GridBagConstraints();
-            dg.gridx = 1;
-            dg.gridy = r;
-            dg.anchor = GridBagConstraints.WEST;
-            dg.insets = new Insets(0, 0, 4, 0);
-            block.add(desc, dg);
-            r++;
+            // Single centred line: bold key, normal separator and description,
+            // all in one label so the size is uniform and spacing is natural.
+            JLabel line = new JLabel("<html><b>" + ctrl[0]
+                    + "</b>&nbsp;-&nbsp;" + ctrl[1] + "</html>");
+            line.setFont(ctrlFont);
+            line.setForeground(INK);
+            line.setHorizontalAlignment(SwingConstants.CENTER);
+            GridBagConstraints lg = new GridBagConstraints();
+            lg.gridx = 0;
+            lg.gridy = r++;
+            lg.anchor = GridBagConstraints.CENTER;
+            lg.insets = new Insets(0, 0, 4, 0);
+            block.add(line, lg);
         }
         return block;
     }

@@ -187,6 +187,23 @@ public class Main {
         panel.bindKey(KeyEvent.VK_S, () -> { if (panel.isStarted()) ra.tryMove(1, 0); });  // down (back)
         panel.bindKey(KeyEvent.VK_D, () -> { if (panel.isStarted()) ra.tryMove(0, 1); });  // right
         panel.bindKey(KeyEvent.VK_A, () -> { if (panel.isStarted()) ra.tryMove(0, -1); }); // left
+        // Pressing Q skips the current level. On a non-final level it reuses the
+        // exact same advance path as the Next Level button (onNextLevel re-launches
+        // the following level). On the final level there is no next level, so Q
+        // instead makes the panel behave as if the player won (triggerWin shows the
+        // victory overlay and the Return to Title button). Gated on the round being
+        // in progress so it does nothing before Start. This is in addition to the
+        // existing wired button progression.
+        panel.bindKey(KeyEvent.VK_Q, () -> {
+            if (!panel.isStarted()) {
+                return;
+            }
+            if (panel.hasNextLevel()) {
+                onNextLevel.run();
+            } else {
+                panel.triggerWin();
+            }
+        });
         panel.requestFocusInWindow();
 
         return panel;

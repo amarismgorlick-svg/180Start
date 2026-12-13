@@ -2,18 +2,18 @@
 Amaris Gorlick    
   
 ### Added Feature  
-The "prankster" or opponent intelligently finds its way: it takes a shortest route away from the player around the map. This changes the difficulty and requires the player to be smarter about the route they take to track down the prankster. It makes the time limit more critical and higher stakes. The tests check ----.  
+The "culprit" or opponent intelligently finds its way: it takes a shortest route away from the player around the map. This changes the difficulty and requires the player to be smarter about the route they take to track down the culprit in time. It makes the time limit more critical and higher stakes. The tests check ----.  
   
 ### Decomposition  
 |#|Step|Oracle|   
 |---|---|---|    
 |1|Building grid + character renders| eyes   
-|2|Arrow-key movement|eyes   
-|3|Collision (building walls block)|test+run   
+|2|Letter-key movement (WASD)|eyes   
+|3|Collision (building walls that block)|test+run   
 |4|Prankster movement using swing timer(flees)|eyes+run   
 |5|Timer + Vending Machine(adds time)|eyes+run     
 |6|Victory + Loss Condition (time run out or catch prankster)|run   
-|7|Students(blocks)+Whistle(freezes students)|test+eyes     
+|7|Students(freezes RA)+Whistle(freezes students)|test+eyes     
 |8|Title screen + level display(status)|eyes   
 |9|Levels 2 and 3| run   
 |10|Animations|eyes    
@@ -24,11 +24,12 @@ The "prankster" or opponent intelligently finds its way: it takes a shortest rou
 ### Tour  
 |Requirement|Where to see it|  
 |---|---|  
-|Two kinds of opponents|The prankster runs from you on every level. Students move randomly and freeze you temporarily when touched.  
-|Three kinds of things in the world|Walls block you. Whistles freeze students temporarily. Vending machines give you more time back on the timer.   
+|Two kinds of opponents|The culprit moves around the floor. Students move around the floor randomly and freeze you temporarily when touched.  
+|Three kinds of things in the world|Walls block you. Whistles freeze students temporarily. Vending machines give you more time back on the timer. Each vending machine and whistle is one time use for the level, all vending machines add 5 seconds.   
 |Three stages|Levels 1 to 3. Press Q to skip to the next level, R to restart.  
-|Animation|The RA has a four-frame run cycle. The prankster also has a four-frame run cycle.   
-|Twist-shortest-route movement|The prankster takes shortest route from the player around the walls of the dorm building.  
+|Animation|The RA has a four-frame run cycle. The culprit also has a four-frame run cycle.   
+|Twist-shortest-route movement|The culprit takes shortest route away from the player around the walls of the dorm building.  
+|Skip Feature|Q to skip to the next level, on the last level (3) skipping shows the winning message    
 
 ### Entry 1 — Grid build
 Prompt(s): "Create a Java pacman style game grid for a top down 2D game."   
@@ -93,9 +94,10 @@ Went wrong: nothing
 
 -Implement a display for the clock that checks the win condition so the player can see how much time they have left while they are playing the level
 
-
+-Implement a first level with all the same function, but make it more like an introductory level with a simpler layout and less power ups and studnets
    
 
 ### images/sources
 Used piskelapp sprite tool to draw all prites https://www.piskelapp.com/p/create/sprite/  
+Qwen3 used my drawings from piskelapp to make the animation.
 Qwen3 did art/rendering for title screen   
