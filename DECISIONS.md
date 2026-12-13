@@ -27,7 +27,7 @@ The "culprit" or opponent intelligently finds its way: it takes a shortest route
 |Two kinds of opponents|The culprit moves around the floor. Students move around the floor randomly and freeze you temporarily when touched.  
 |Three kinds of things in the world|Walls block you. Whistles freeze students temporarily. Vending machines give you more time back on the timer. Each vending machine and whistle is one time use for the level, all vending machines add 5 seconds.   
 |Three stages|Levels 1 to 3. Press Q to skip to the next level, R to restart.  
-|Animation|The RA has a four-frame run cycle. The culprit also has a four-frame run cycle.   
+|Animation|The RA faces backwards or forwards depnding on moving with W or S. The culprit faces forward and back when it moves in the same way. The vending machine changes to look "empty" when touched by player       
 |Twist-shortest-route movement|The culprit takes shortest route away from the player around the walls of the dorm building.  
 |Skip Feature|Q to skip to the next level, on the last level (3) skipping shows the winning message    
 
@@ -69,12 +69,12 @@ Prompt(s): "Now make a new sprite (i havent made the image yet) that will be add
 Result: Accepted. VendingMachineSprite now uses the correct png as a constant. a background player was added for GamePanel which is painted any other sprites so any sprite standing on a machine tile is shown on top. The vending machine sprite was resized and rendered as frutniture so it fits better.
 Verified by: run + test
 Went wrong: nothing
-ai: no good
-### Entry 7 - Victory Condition
-Prompt(s): "Now lets make a victory condition, if the player steps on the same tile as the culprit at the same time (hit one another) then the player wins if this happens before the clock that doesnt control sprite movement hits 0"
-Result: Accepted. GamePanel now tracks the Culprit (setCulprit) and checks, at the top of every update tick, whether the RA and Culprit share a tile while the wall-clock round timer still has time left. On a match it sets playerWon, stops the game timer (freezing movement) and paints a "You caught the culprit! You win!" banner over the final frame.
-Verified by: compile (javac) + run
-Went wrong: nothing
+
+### Entry 7 - Victory Condition    
+Prompt(s): "Now lets make a victory condition, if the player steps on the same tile as the culprit at the same time (hit one another) then the player wins if this happens before the clock that doesnt control sprite movement hits 0"    
+Result: Accepted. GamePanel tracks the Culprit to check when the RA and Culprit sprites share the same tile while the timer still has time left. When found, it sets playerWon, stops the game timer which freezes all movement and shows the winning message.   
+Verified by: test+ run   
+Went wrong: nothing    
 
  
 
@@ -98,6 +98,7 @@ Went wrong: nothing
    
 
 ### images/sources
-Used piskelapp sprite tool to draw all prites https://www.piskelapp.com/p/create/sprite/  
-Qwen3 used my drawings from piskelapp to make the animation.
-Qwen3 did art/rendering for title screen   
+Used piskelapp sprite tool to draw all prites https://www.piskelapp.com/p/create/sprite/   
+Qwen3 used my drawings from piskelapp to make the animation.   
+Qwen3 made art for title screen   
+Qwen3 used Graphics2D for the "walls"   

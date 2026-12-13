@@ -4,131 +4,76 @@ import java.util.ArrayList;
 
 /**
  * GamePanel class
- * A class that extends JPanel with a Swing Timer-based game loop
- * that controls sprite movement updates and repaints on every tick.
+ * JPanel with a Swing Timer game loop: updates sprite positions and repaints.
  *
- * @author Amaris Gorlick
+ * @author Amaris Gorlick, Qwen3
  * @version April 10, 2026
  */
 
 class GamePanel extends JPanel {
-    // A list that contains the sprites to be animated
     private final ArrayList<Sprite> sprites;
-
-    // Sprites drawn on a lower (background) layer, before the regular sprites.
-    // Anything that walks onto a background sprite's tile is painted afterward,
-    // so it stays visible on top (e.g. vending machines under the player).
+    // Background layer (grid, vending machines, whistles) drawn under sprites
     private final ArrayList<Sprite> backgroundSprites;
-
-    // Sprites that the game timer should drift around on its own (e.g. the
-    // Culprit). Kept separate from the draw list so we can auto-move some
-    // sprites without touching others (e.g. the key-driven RA player).
+    // Sprites the game loop auto-moves (Culprit, students)
     private final ArrayList<PixelSprite> autoSprites;
-
-    // The game-loop timer: controls both movement updates and repaints
     private final Timer gameTimer;
-
-    // Default tick interval in milliseconds (~16 ms ≈ 60 FPS)
+    // ~16 ms per tick => 60 FPS
     private static final int DEFAULT_TICK_MS = 16;
-
-    // How many timer ticks to wait between auto-sprite moves. At 16ms/tick,
-    // 15 ticks ≈ 240ms per tile, which reads as a reasonable walking pace
-    // without the sprite zipping across the maze.
+    // Throttle auto-move to ~240 ms per tile (15 ticks at 16 ms)
     private static final int AUTO_MOVE_TICKS = 15;
-
-    // Counter used to throttle auto-sprite movement down from the repaint rate.
     private int tickCount = 0;
 
     /*
-     * The player-controlled sprite (the RA) and the vending machines it can
-     * interact with. These are kept here so the game loop can detect the
-     * player stepping onto a stocked machine and pay out the time bonus.
-     * Both are optional: when unset (null / empty), the collision check is a
-     * no-op, so the panel still works before the wiring in Main is applied.
+     * Player and interactable sprites tracked by the game loop for collision
+     * checks (vending-machine bonus, culprit victory, student freeze, whistle).
+     * Optional: when unset, the checks are no-ops.
      */
     private PixelSprite player;
     private final ArrayList<VendingMachineSprite> vendingMachines = new ArrayList<>();
 
-    /*
-     * The Culprit sprite, tracked separately from the other wandering
-     * auto-sprites (students). The game loop checks the player against the
-     * Culprit every tick; if they ever occupy the same tile before the round
-     * countdown hits zero, the player wins and the game freezes. Null until
-     * wired up in Main, in which case the win check is a no-op.
-     */
+    // Culprit: catching it before the countdown ends wins the round. Null until
+    // wired in Main (then the win check is a no-op).
     private PixelSprite culprit;
 
-    /*
-     * The student sprites that roam the maze. When one steps onto the same tile
-     * as the player (the RA), the player is frozen in place for a few seconds.
-     * Kept as a list so the game loop can test the player against every student
-     * each tick. Students are unaffected by the freeze and keep wandering (they
-     * are auto-sprites driven independently); only the player's manual movement
-     * is locked. Tracked separately from the Culprit and vending machines, which
-     * the student freeze intentionally does NOT touch.
-     */
+    // Students: stepping onto the player freezes the player briefly. Only the
+    // player's manual movement locks; students keep wandering. Culprit and
+    // vending machines are intentionally unaffected.
     private final ArrayList<StudentSprite> students = new ArrayList<>();
 
-    // How long (seconds) the player stays frozen after colliding with a student.
+    // Seconds the player stays frozen after a student collision.
     private static final int PLAYER_FREEZE_SECONDS = 3;
 
-    // Wall-clock instant (System.currentTimeMillis()) at which the player's
-    // freeze expires and they can move again. 0 means not frozen.
+    // Wall-clock instant the player's freeze expires (0 = not frozen).
     private long playerFrozenUntilMillis = 0;
 
-    /*
-     * The whistle sprites scattered on the map. When the RA player steps onto an
-     * available whistle, all student sprites stop wandering for a short time and
-     * the whistle disappears (it can never trigger again). Kept as a list so the
-     * game loop can test the player against every whistle each tick. The effect
-     * is the mirror of the student freeze: it immobilizes the roaming students,
-     * and intentionally does NOT affect the RA player, the Culprit, or the round
-     * countdown. Tracked separately from vending machines, which have their own
-     * (time-bonus) effect.
-     */
+    // Whistles: stepping on one freezes all students briefly and removes the
+    // whistle (one-shot). Does not affect the RA, Culprit, or countdown.
     private final ArrayList<WhistleSprite> whistles = new ArrayList<>();
 
-    // How long (seconds) the students stay frozen after a whistle is blown.
+    // Seconds the students stay frozen after a whistle is blown.
     private static final int STUDENT_FREEZE_SECONDS = 4;
 
-    // Wall-clock instant (System.currentTimeMillis()) at which the students'
-    // freeze expires and they resume wandering. 0 means not frozen.
+    // Wall-clock instant the students' freeze expires (0 = not frozen).
     private long studentsFrozenUntilMillis = 0;
 
-    // Set true the instant the player catches the Culprit in time. Freezes
-    // movement and switches the panel into its victory display state.
+    // Set the instant the player catches the Culprit (victory state).
     private boolean playerWon = false;
 
-    // Set true the instant the round countdown hits zero without the player
-    // having caught the Culprit. Mirrors playerWon: the culprit slipped away,
-    // so movement freezes and the panel switches into its defeat display state.
+    // Set the instant the countdown hits zero (defeat state).
     private boolean playerLost = false;
 
-    // Seconds added to the round countdown each time the player uses a
-    // stocked vending machine.
+    // Seconds added per stocked vending-machine use.
     private static final int VENDING_TIME_BONUS_SECONDS = 5;
 
-    /*
-     * Real-time round countdown, intended to back the lose condition later.
-     * Instead of counting game-loop ticks (which drift when frames drop or the
-     * loop lags), we anchor to the wall clock: the panel records the instant the
-     * round ends and derives the remaining time from it. Any future display can
-     * call getTimeRemainingSeconds() during a repaint and always read a value
-     * true to real elapsed time, with no per-tick bookkeeping.
-     */
-    // Per-level round length, in seconds. Levels share all rules but get a
-    // different timer, so the countdown (and thus difficulty) varies by level.
-    // Level 1 is the open introduction map and gets the most generous clock;
-    // the original map is now Level 2; the new, more labyrinthine map is Level 3
-    // and gets the tightest clock.
+    // Countdown anchors to the wall clock (not ticks) so dropped frames never
+    // drift the timer. Each level has its own round length (difficulty scales).
     private static final int LEVEL_ONE_DURATION_SECONDS = 90;
     private static final int LEVEL_TWO_DURATION_SECONDS = 60;
     private static final int LEVEL_THREE_DURATION_SECONDS = 45;
 
     /*
-     * Round length (in seconds) for a given level. Anything at or beyond the
-     * final level uses the final level's duration; Level 1 (the introduction,
-     * and any lower value) uses the most generous duration; otherwise Level 2.
+     * Round length (in seconds) for a level: >= final level uses the final
+     * duration; <= 1 uses the generous intro duration; otherwise Level 2.
      */
     public static int roundDurationSecondsForLevel(int level) {
         if (level >= GameGrid.MAX_LEVEL) {
@@ -151,37 +96,27 @@ class GamePanel extends JPanel {
     // Start is pressed). startGame() flips this on and kicks off the game loop.
     private boolean started = false;
 
-    /*
-     * The level (round) the player is currently on, shown in the HUD next to the
-     * timer. The game currently runs Level 2 and Level 3; Main sets this per
-     * round via setCurrentLevel(). Kept as state on the panel (rather than
-     * derived) so the HUD, the round timer and the win/next-level logic all read
-     * the level from a single place. Defaults to the lowest playable level.
-     */
+    // Current level (round) shown in the HUD; Main sets it via setCurrentLevel.
+    // Single source of truth for the HUD, timer and win/next-level logic.
     private int currentLevel = GameGrid.MIN_LEVEL;
 
-    /*
-     * The "Return to Title Screen" button shown only after the player loses.
-     * It is a real Swing child component (so it is clickable) that the panel
-     * keeps invisible until the defeat overlay appears. Its click runs the
-     * onReturnToTitle callback wired by Main, which swaps the view back to the
-     * title screen so the player can start a fresh round.
-     */
+    // Hidden until the defeat overlay appears; click runs onReturnToTitle.
     private JButton returnToTitleButton;
 
-    // Action run when the player clicks the Return-to-Title button. Set by Main.
+    // Action run when Return-to-Title is clicked. Set by Main.
     private Runnable onReturnToTitle;
 
-    /*
-     * The "Next Level" button shown only after the player wins a round that has a
-     * further level. Like the Return-to-Title button it is a hidden child
-     * component revealed by the win check; its click runs the onNextLevel callback
-     * wired by Main, which builds and starts the next level's panel.
-     */
+    // Hidden until the win overlay appears on a non-final level; runs onNextLevel.
     private JButton nextLevelButton;
 
-    // Action run when the player clicks the Next Level button. Set by Main.
+    // Action run when Next Level is clicked. Set by Main.
     private Runnable onNextLevel;
+
+    // Fixed on-screen size for the whole panel. Locking this (and using
+    // frame.pack() in Main) makes the window render at identical dimensions
+    // regardless of the host environment, e.g. the EdLesson submission window.
+    public static final int PANEL_WIDTH = 800;
+    public static final int PANEL_HEIGHT = 800;
 
     public GamePanel(Color color) {
         sprites = new ArrayList<>();
@@ -190,9 +125,14 @@ class GamePanel extends JPanel {
         setFocusable(true);
         setBackground(color);
 
-        // Null layout so this otherwise custom-painted panel can position the
-        // defeat-state button by hand, centered beneath the banner. The sprite
-        // painting in paintComponent is independent of the layout manager.
+        // Pin the panel to a single size so the CardLayout/root never shrinks or
+        // stretches it; Main packs the frame around this exact dimension.
+        Dimension panelSize = new Dimension(PANEL_WIDTH, PANEL_HEIGHT);
+        setPreferredSize(panelSize);
+        setMinimumSize(panelSize);
+        setMaximumSize(panelSize);
+
+        // Null layout so the end-of-round buttons can be positioned by hand.
         setLayout(null);
         returnToTitleButton = new JButton("Return to Title Screen");
         returnToTitleButton.setFont(new Font("SansSerif", Font.BOLD, 20));
@@ -214,8 +154,7 @@ class GamePanel extends JPanel {
             }
         });
         add(nextLevelButton);
-        // Keep the end-of-round buttons centered under the banner if the frame is
-        // resized while a win/loss state is showing.
+        // Re-center end-of-round buttons on resize.
         addComponentListener(new java.awt.event.ComponentAdapter() {
             @Override
             public void componentResized(java.awt.event.ComponentEvent e) {
@@ -223,11 +162,8 @@ class GamePanel extends JPanel {
             }
         });
 
-        // The Swing Timer acts as the central game loop.
-        // Each tick calls update() for per-frame sprite logic, then repaint().
-        // It is NOT started here: the round begins when startGame() is called,
-        // so the panel does not advance the countdown or move sprites while the
-        // title screen is still on top of it.
+        // The Swing Timer is the game loop: update() then repaint() per tick.
+        // Not started here; startGame() arms the countdown and begins the loop.
         gameTimer = new Timer(DEFAULT_TICK_MS, e -> {
             update();
             repaint();
@@ -235,37 +171,31 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Begins a round: arms the real-time countdown and starts the game loop.
-     * Intended to be called once, when the player presses Start on the title
-     * screen. Idempotent: pressing Start again (or any later call) does not
-     * re-arm the clock or double-start the timer, so the running round is
-     * never reset mid-play.
+     * Begins a round: arms the countdown and starts the game loop. Idempotent
+     * so a repeated Start never resets a running round.
      */
     public void startGame() {
         if (this.started) {
             return;
         }
         this.started = true;
-        // Arm the round countdown from the instant the player actually starts,
-        // using the duration defined for the current level.
+        // Arm the countdown for the current level's duration.
         long durationMs = roundDurationSecondsForLevel(this.currentLevel) * 1000L;
         this.roundEndsAtMillis = System.currentTimeMillis() + durationMs;
         this.gameTimer.start();
     }
 
-    // True once startGame() has been called. Used to gate player input so the
-    // RA does not move while the title screen is still showing.
+    // True once startGame() ran; gates player input until the game is on screen.
     public boolean isStarted() {
         return this.started;
     }
 
-    // The level (round) the player is currently on, as shown in the HUD.
+    // The current level (round), as shown in the HUD.
     public int getCurrentLevel() {
         return this.currentLevel;
     }
 
-    // Advances/sets the displayed level. Intended to be called by the future
-    // level-skipping (Q) logic so the HUD stays in sync with the active round.
+    // Sets the displayed level so the HUD stays in sync with the active round.
     public void setCurrentLevel(int level) {
         if (level >= GameGrid.MIN_LEVEL) {
             this.currentLevel = level;
@@ -296,23 +226,17 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Lays out any visible end-of-round button so it sits centered horizontally
-     * just below the end-of-round banner band. Called when a button is shown and
-     * on resize. Only buttons currently visible are positioned (a win shows
-     * Next Level, a loss shows Return to Title, and both share this slot since
-     * win and loss never happen on the same round).
+     * Centers any visible end-of-round button just below the banner. A win may
+     * show both buttons; they stack vertically (Next Level first) so they do
+     * not overlap. Only currently-visible buttons are positioned.
      */
     private void layoutEndOfRoundButtons() {
         int w = getWidth();
         int h = getHeight();
-        // Match the vertical geometry used by drawCenteredBanner so the buttons
-        // sit right under the banner rather than overlapping its text.
+        // Match drawCenteredBanner geometry so buttons sit under the text.
         int bannerHeight = Math.max(60, h / 6);
         int bannerBottom = (h - bannerHeight) / 2 + bannerHeight;
         int by = bannerBottom + 20;
-        // A win can reveal both buttons at once (Next Level on top, Return to
-        // Title below it), so lay them out in that order and advance `by` past
-        // each visible button so they stack vertically instead of overlapping.
         for (JButton b : new JButton[] { nextLevelButton, returnToTitleButton }) {
             if (b != null && b.isVisible()) {
                 Dimension pref = b.getPreferredSize();
@@ -328,36 +252,25 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Game-loop update step, called by the timer on every tick.
-     * This is the structural hook where per-frame movement and animation
-     * logic will execute. Current key-driven movement (via bindKey) remains
-     * unchanged; this method enables future timer-driven sprite updates.
+     * Game-loop update step, called by the timer every tick.
      */
     private void update() {
-        // Once the round has ended (win or loss), freeze all movement.
-        // (The final repaint showing the end-of-round overlay already happened
-        // on the tick that set the flag.)
+        // Once the round ends (win/loss), freeze all movement.
         if (this.playerWon || this.playerLost) {
             return;
         }
-        // Lose check runs first: if the clock has run out, the culprit has
-        // escaped in the chaos and the round is over before any collision or
-        // movement on this tick can be considered.
+        // Lose check first: if the clock ran out, the culprit escaped.
         checkTimeUp();
         if (this.playerLost) {
             return;
         }
-        // Victory check runs BEFORE any movement this tick, so a collision is
-        // caught even if the Culprit would wander off the shared tile on this
-        // same tick (whether the player stepped onto it between ticks, or the
-        // Culprit stepped onto the player on a previous tick).
+        // Victory check before movement so a collision is caught even if the
+        // Culprit would wander off the shared tile this same tick.
         checkCulpritCollision();
         if (this.playerWon) {
             return;
         }
-        // Throttle auto-movement so sprites don't slide every repaint frame.
-        // The rest of the loop (and any keyboard-driven sprite moves) are
-        // rendered by the repaint that immediately follows this call.
+        // Throttle auto-movement so sprites don't slide every frame.
         this.tickCount++;
         if (this.tickCount >= AUTO_MOVE_TICKS) {
             this.tickCount = 0;
@@ -365,29 +278,18 @@ class GamePanel extends JPanel {
                 s.tryMoveToRandomWalkableNeighbor();
             }
         }
-        // Independent of the move throttle: every tick, see whether the player
-        // is standing on a stocked vending machine and, if so, empty it and
-        // award the time bonus once.
+        // Collision effects run every tick, independent of the move throttle.
         checkVendingMachineCollisions();
-        // Independent of the move throttle: every tick, see whether the player
-        // is standing on an available whistle and, if so, freeze the students
-        // and remove the whistle from play.
         checkWhistleCollisions();
-        // Independent of the move throttle: keep the player frozen/unfrozen as
-        // students collide with them and as the freeze duration elapses. Runs
-        // after the auto-move step so a student that just stepped onto the
-        // player's tile this tick triggers the freeze immediately.
+        // updatePlayerFreeze runs after auto-move so a student that just
+        // stepped onto the player this tick freezes it immediately.
         updatePlayerFreeze();
-        // Release the students' whistle freeze once its deadline elapses so they
-        // resume their random walk.
         updateStudentFreeze();
     }
 
     /*
-     * Detects the win condition: the RA player sharing the Culprit's tile
-     * while the round countdown still has time left. Stepping onto each other
-     * at any point before the clock hits zero wins; if the clock has already
-     * run out, the collision no longer counts.
+     * Win condition: the RA player shares the Culprit's tile while the round
+     * still has time left. After the clock expires, the collision no longer wins.
      */
     private void checkCulpritCollision() {
         if (this.player == null || this.culprit == null) {
@@ -408,32 +310,23 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Switches the panel into its victory display state: stops the loop, flags
-     * the win, and reveals the appropriate end-of-round button (Next Level on a
-     * mid-game win, Return to Title once the whole game is won). Shared by the
-     * catch-the-Culprit collision check and the Q skip on the final level.
+     * Switches into the victory state: stops the loop, flags the win, reveals
+     * Next Level (mid-game) or Return to Title (final level). Shared by the
+     * Culprit collision check and the Q skip on the final level.
      */
     private void applyWinState() {
         if (this.playerWon) {
             return;
         }
         this.playerWon = true;
-        // Stop the loop so nothing else moves; the repaint scheduled after
-        // this update() draws the final frame with the victory overlay.
         this.gameTimer.stop();
         if (hasNextLevel()) {
-            // Mid-game win: only offer to advance. The Next Level button
-            // runs its onNextLevel callback (wired in Main) to build and
-            // start the following level's panel.
+            // Mid-game win: offer to advance via the onNextLevel callback.
             if (nextLevelButton != null) {
                 nextLevelButton.setVisible(true);
             }
         } else if (returnToTitleButton != null) {
-            // Whole game won (final level): the game is complete, so reveal
-            // the Return to Title button. Its onReturnToTitle callback (wired
-            // in Main) swaps to the title card and drops this finished panel,
-            // letting the Start button begin a fresh run with all the same
-            // rules. Next Level stays hidden since there is no further level.
+            // Game complete (final level): reveal Return to Title to restart.
             returnToTitleButton.setVisible(true);
         }
         layoutEndOfRoundButtons();
@@ -441,19 +334,16 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Public hook used by the Q skip on the final level (wired in Main): it makes
-     * the panel behave exactly as if the player had won, showing the victory
-     * overlay and the Return to Title button. No-op if a win is already set.
+     * Public hook for the Q skip on the final level: behaves as if the player
+     * won. No-op if a win is already set.
      */
     public void triggerWin() {
         applyWinState();
     }
 
     /*
-     * Detects the lose condition: the round countdown reaching zero before the
-     * player caught the Culprit. The culprit escapes in the chaos of the alarm,
-     * so we freeze the loop; the repaint scheduled after this update() draws
-     * the final frame with the defeat overlay.
+     * Lose condition: the countdown hits zero before the Culprit is caught.
+     * Freezes the loop and reveals the defeat overlay.
      */
     private void checkTimeUp() {
         if (!isTimeUp()) {
@@ -461,13 +351,8 @@ class GamePanel extends JPanel {
         }
         this.playerLost = true;
         this.gameTimer.stop();
-        // Reveal the Return-to-Title button so the player can replay (back to the
-        // title screen) on any level. Make it visible BEFORE laying it out: the
-        // layout helper only positions buttons that are already visible, so
-        // showing it first guarantees it gets real bounds under the null layout
-        // and is actually clickable. The timer still repaints once after this
-        // update() returns, drawing the defeat banner; the button is a child
-        // component shown on top of it.
+        // Make the button visible BEFORE laying it out: the layout helper only
+        // positions already-visible buttons, so this guarantees clickable bounds.
         if (returnToTitleButton != null) {
             returnToTitleButton.setVisible(true);
             layoutReturnToTitleButton();
@@ -491,11 +376,8 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Detects the RA player standing on the same tile as a stocked vending
-     * machine. Only the player triggers the payout (other wandering sprites
-     * may share the tile without affecting the machine). The first time the
-     * player lands on a stocked machine it adds time to the round countdown
-     * and swaps to its empty art; empty machines do nothing on later visits.
+     * Payout when the player stands on a stocked vending machine: adds time and
+     * swaps to empty art. Only the player triggers it; empty machines are inert.
      */
     private void checkVendingMachineCollisions() {
         if (this.player == null || this.vendingMachines.isEmpty()) {
@@ -526,12 +408,9 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Detects the RA player standing on the same tile as an available whistle.
-     * Only the player triggers the effect (students wandering over a whistle do
-     * nothing). The first time the player lands on an available whistle, every
-     * student is frozen in place for STUDENT_FREEZE_SECONDS and the whistle is
-     * removed from view so it cannot pay out again. The player, the Culprit, and
-     * the round countdown are deliberately left untouched.
+     * Player standing on an available whistle freezes all students briefly and
+     * removes the whistle (one-shot). Students wandering over it do nothing;
+     * the player, Culprit and countdown are untouched.
      */
     private void checkWhistleCollisions() {
         if (this.player == null || this.whistles.isEmpty()) {
@@ -551,12 +430,9 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Freezes all roaming students for the given number of seconds by disabling
-     * their auto-walk and pushing out the wall-clock deadline at which they
-     * resume. Re-blowing (a later whistle) simply extends the deadline, so the
-     * longest active freeze always wins. The student freeze only locks the
-     * AI random walk; the RA player's keyboard movement, the Culprit, and the
-     * round countdown are not affected here.
+     * Freezes all students' auto-walk for `seconds`. Re-blowing extends the
+     * deadline (longest freeze wins). Only the AI walk locks; the player,
+     * Culprit and countdown are unaffected.
      */
     private void freezeStudents(int seconds) {
         if (this.students.isEmpty()) {
@@ -572,10 +448,8 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Releases the student freeze once its wall-clock deadline passes by
-     * re-enabling each student's auto-walk. Runs every tick and is cheap when no
-     * freeze is active (students are already moving). Independent of the
-     * player's own freeze and of the round countdown.
+     * Re-enables student auto-walk once the freeze deadline passes. Cheap when
+     * no freeze is active.
      */
     private void updateStudentFreeze() {
         if (this.students.isEmpty()) {
@@ -591,12 +465,9 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Manages the player freeze triggered by student collisions. Each tick it
-     * first releases the freeze once the wall-clock deadline passes, then
-     * re-freezes the player if any student currently shares their tile (which
-     * also refreshes the deadline). The freeze only locks the player's manual
-     * keyboard movement; students keep wandering, and the round countdown is
-     * unaffected. The Culprit and vending machines are never touched here.
+     * Player freeze from student collisions: releases when the deadline passes,
+     * re-freezes (and refreshes the deadline) while a student shares the tile.
+     * Only locks the player's keyboard movement; students keep wandering.
      */
     private void updatePlayerFreeze() {
         if (this.player == null || this.students.isEmpty()) {
@@ -623,16 +494,14 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Extends the round countdown by the given number of seconds by pushing
-     * the wall-clock deadline out. This is the lose-condition timer only; it
-     * has no effect on the game-loop tick rate that drives sprite movement.
+     * Extends the round countdown (lose-condition timer) by `seconds`. No effect
+     * on the loop tick rate.
      */
     public void addTimeSeconds(int seconds) {
         if (seconds <= 0) {
             return;
         }
-        // If the round already elapsed, restart from "now" so the bonus is
-        // actually usable; otherwise just push the existing deadline out.
+        // If already elapsed, restart from "now" so the bonus is usable.
         long now = System.currentTimeMillis();
         long base = Math.max(this.roundEndsAtMillis, now);
         this.roundEndsAtMillis = base + seconds * 1000L;
@@ -649,14 +518,12 @@ class GamePanel extends JPanel {
     }
 
     /*
-     * Remaining time on the round countdown, in whole seconds, clamped at zero.
-     * Derived from the wall clock on each call, so it stays accurate even if the
-     * game loop drops or lags frames. A future HUD can render this directly.
+     * Remaining round time in whole seconds (clamped at 0), derived from the
+     * wall clock so dropped frames never drift it.
      */
     public int getTimeRemainingSeconds() {
         long remainingMs = getTimeRemainingMillis();
-        // Round up so the display shows the starting value at t=0 and only
-        // reaches 0 once the countdown has truly elapsed.
+        // Round up so the display shows the starting value at t=0.
         return (int) Math.ceil(remainingMs / 1000.0);
     }
 

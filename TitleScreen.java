@@ -7,20 +7,11 @@ import javax.imageio.ImageIO;
 
 /**
  * TitleScreen class
- * The opening screen shown before the game level. Styled as an old-west
- * "WANTED" poster: a centred aged-paper card with a WANTED heading, the
- * culprit's mugshot, the game title, a $5,000 reward line, a Start button,
- * a short description and an explained controls list.
+ * Old-west "WANTED" poster opening screen with heading, mugshot, title,
+ * reward line, Start button, description and controls list.
+ * Uses GridBagLayout for reliable horizontal centering.
  *
- * The Start button is created and exposed via getStartButton(), but
- * intentionally has NO listener attached yet, per the current scope (visual
- * screen only). A later step will wire Start to the game level.
- *
- * Layout note: the poster uses GridBagLayout with a single centred column so
- * every row is reliably horizontally centred regardless of how wide its
- * contents are (BoxLayout + alignmentX left inconsistent gaps here).
- *
- * @author Amaris Gorlick
+ * @author Amaris Gorlick, Qwen3
  * @version December 12, 2025
  */
 
@@ -51,23 +42,18 @@ class TitleScreen extends JPanel {
     private static final Color INK = Color.decode("#3A2412");
     private static final Color INK_SOFT = new Color(0x3A, 0x24, 0x12, 170);
 
-    // The culprit portrait file, reused from the in-game sprite art so the
-    // poster mugshot matches the sprite the player actually chases.
+    // Culprit portrait reused from in-game sprite art.
     private static final String MUGSHOT_PATH = "Culprit.png";
 
-    // Serif typefaces give the heading and reward the hand-set poster feel.
     private static final String POSTER_FONT = Font.SERIF;
 
     // --- Card geometry -----------------------------------------------------
-    // Outer card width, the horizontal padding inside it, and the resulting
-    // content width. The wrapped HTML blocks are sized to CONTENT_WIDTH so long
-    // text wraps cleanly and never spills past the paper edge.
+    // Wrapped HTML blocks are sized to CONTENT_WIDTH so long text wraps cleanly.
     private static final int CARD_WIDTH = 480;
     private static final int CARD_PADDING_X = 48;
     private static final int CONTENT_WIDTH = CARD_WIDTH - 2 * CARD_PADDING_X;
 
-    // The interactive element. Start is a genuine button (no listener attached
-    // yet); the description and controls are static text.
+    // The interactive element; description/controls are static text.
     private JButton startButton;
 
     public TitleScreen() {
@@ -80,9 +66,8 @@ class TitleScreen extends JPanel {
     }
 
     /*
-     * Builds the paper card itself: a bordered panel laid out as one centred
-     * column with the heading, divider, mugshot, title, reward, Start button,
-     * description and controls. Custom-painted for the double-rule poster border.
+     * Builds the paper card: a centred column with heading, mugshot, title,
+     * reward, Start button, description and controls. Double-rule poster border.
      */
     private JComponent buildPosterCard() {
         JPanel poster = new JPanel(new GridBagLayout()) {
@@ -134,10 +119,7 @@ class TitleScreen extends JPanel {
     }
 
     /*
-     * Adds a single component to the next centred row of the poster's column.
-     * The component is anchored at the horizontal centre so it is always
-     * perfectly centred regardless of its preferred width. top/bottom pad the
-     * row vertically.
+     * Adds a component to the next centred row of the poster. top/bottom pad it.
      */
     private void addRow(JPanel poster, int[] row, JComponent c) {
         addRow(poster, row, c, 0, 0);
@@ -154,8 +136,7 @@ class TitleScreen extends JPanel {
     }
 
     /*
-     * Loads the culprit sprite art and frames it like a small portrait card.
-     * Returns null if the image is missing so the poster still renders without it.
+     * Loads and frames the culprit portrait; null if the image is missing.
      */
     private JComponent buildMugshot() {
         BufferedImage img;
@@ -228,20 +209,12 @@ class TitleScreen extends JPanel {
     }
 
     /*
-     * The "CONTROLS" sub-heading followed by one line per control. Every row of
-     * the block is horizontally centred so it lines up with the rest of the
-     * poster column. Each control is rendered as a single line ("KEY - what it
-     * does") in one consistent font size, which both centres it cleanly and
-     * removes the uneven letter spacing the old two-column key/description
-     * layout produced (short keys like "Q" left a wide gap before the dash).
+     * "CONTROLS" heading + one centred "KEY - description" line per control.
      */
     private JComponent buildControls() {
-        // One centred column; every row uses CENTER so the text stays aligned
-        // with the heading above and the rest of the poster.
         JPanel block = new JPanel(new GridBagLayout());
         block.setOpaque(false);
 
-        // Keep all control text the same size, matching the description blurb.
         final Font ctrlFont = new Font(POSTER_FONT, Font.PLAIN, 16);
         final Font headingFont = new Font(POSTER_FONT, Font.BOLD, 16);
 
@@ -257,8 +230,6 @@ class TitleScreen extends JPanel {
 
         int r = 1;
         for (String[] ctrl : CONTROLS) {
-            // Single centred line: bold key, normal separator and description,
-            // all in one label so the size is uniform and spacing is natural.
             JLabel line = new JLabel("<html><b>" + ctrl[0]
                     + "</b>&nbsp;-&nbsp;" + ctrl[1] + "</html>");
             line.setFont(ctrlFont);
@@ -283,9 +254,7 @@ class TitleScreen extends JPanel {
     }
 
     /*
-     * A centred label whose text soft-wraps to the card's inner content width.
-     * Used for the title and the blurb so longer strings never overflow the paper.
-     * The fixed pixel width is set so preferred size (and thus the row) is stable.
+     * A centred label that soft-wraps to CONTENT_WIDTH (for title/blurb).
      */
     private JLabel wrappedLabel(String text, Font font, Color color) {
         JLabel label = new JLabel("<html><div style='width:" + CONTENT_WIDTH

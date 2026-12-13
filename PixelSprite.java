@@ -1,5 +1,6 @@
 import javax.imageio.ImageIO;
 import java.awt.*;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -38,6 +39,20 @@ class PixelSprite implements Sprite {
     private int backCol = -1;
     // Shared random source used for AI-style random neighbor movement.
     private final Random rng = new Random();
+    // Direction the sprite currently faces (grid deltas), used by directional
+    // sprites to choose which pre-drawn frame to paint. Defaults to facing the
+    // viewer (south / +row) so a resting sprite shows its front art. Only
+    // consulted by sprites whose isDirectional() returns true (the RA, Culprit).
+    private int dirRow = 1;
+    private int dirCol = 0;
+    // Optional pre-drawn back-facing frame, shown when the sprite moves up
+    // (away from the viewer). Null means fall back to the front frame. Loaded
+    // by directional subclasses via setBackFrame().
+    private BufferedImage backFrame;
+    // Optional pre-drawn side-facing frame, shown when the sprite moves
+    // horizontally. Null means fall back to a horizontally mirrored front
+    // frame (a stand-in until dedicated left/right art is drawn).
+    private BufferedImage sideFrame;
     // When true, the keyboard-driven tryMove is rejected so the sprite cannot
     // walk. Only affects manual movement; the AI random walk
     // (tryMoveToRandomWalkableNeighbor) is intentionally left untouched so a
@@ -157,6 +172,10 @@ class PixelSprite implements Sprite {
         if (this.grid.isWalkable(newRow, newCol)) {
             this.curRow = newRow;
             this.curCol = newCol;
+            // Record the heading so directional sprites swap to the pre-drawn
+            // frame that faces the way they moved.
+            this.dirRow = dRow;
+            this.dirCol = dCol;
             return true;
         }
         return false;
@@ -217,6 +236,10 @@ class PixelSprite implements Sprite {
         // The tile we leave becomes the low-probability "came from" marker.
         this.backRow = this.curRow;
         this.backCol = this.curCol;
+        // Record the heading before committing the move so directional sprites
+        // swap to the frame facing the way they wander, just like the RA.
+        this.dirRow = pick[0] - this.curRow;
+        this.dirCol = pick[1] - this.curCol;
         this.curRow = pick[0];
         this.curCol = pick[1];
         return true;
@@ -278,7 +301,25 @@ class PixelSprite implements Sprite {
             int renderSize = Math.max(1, (int) Math.round(tileSize * renderScale()));
             int pxOffset = (renderSize - tileSize) / 2;
             int pyOffset = (renderSize - tileSize) / 2;
-            g.drawImage(image, px - pxOffset, py - pyOffset, renderSize, renderSize, null);
+            // Choose the pre-drawn frame matching the current heading. For a
+            // non-directional sprite this is just the base image (identical to
+            // the original behavior). For a directional sprite it swaps between
+            // the front, back, and side art as the sprite turns.
+            BufferedImage frame = facingFrame();
+            if (needsHorizontalMirror()) {
+                // Moving left with no dedicated left-facing art: paint the
+                // right/base frame mirrored about the tile center as a side
+                // stand-in (replaced automatically once side art is supplied).
+                AffineTransform old = g.getTransform();
+                double cx = px + tileSize / 2.0;
+                g.translate(cx, 0);
+                g.scale(-1, 1);
+                g.translate(-cx, 0);
+                g.drawImage(frame, px - pxOffset, py - pyOffset, renderSize, renderSize, null);
+                g.setTransform(old);
+            } else {
+                g.drawImage(frame, px - pxOffset, py - pyOffset, renderSize, renderSize, null);
+            }
         } else {
             g.drawImage(image, px, py, this.image.getWidth(), this.image.getHeight(), null);
         }
@@ -308,6 +349,73 @@ class PixelSprite implements Sprite {
      */
     protected double renderScale() {
         return 1.0;
+    }
+
+    /*
+     * Whether this sprite should render a different pre-drawn frame depending
+     * on the direction it is facing. Defaults to false (the original "one
+     * picture, slid around" behavior) so static sprites like vending machines,
+     * whistles and the students are unaffected. The RA player and the Culprit
+     * override this to true so the actual bitmap shown changes as they turn,
+     * which is genuine frame-based animation (not a rotated single image).
+     */
+    protected boolean isDirectional() {
+        return false;
+    }
+
+    /*
+     * Registers a pre-drawn back-facing frame (shown when the sprite moves up,
+     * away from the viewer) and an optional side-facing frame (shown when the
+     * sprite moves horizontally). Called by directional subclasses. Either may
+     * be null, in which case the parent falls back to the front art (back) or a
+     * mirrored front (side) so nothing ever renders blank.
+     */
+    protected void setDirectionalFrames(BufferedImage back, BufferedImage side) {
+        this.backFrame = back;
+        this.sideFrame = side;
+    }
+
+    /*
+     * Loads a directional frame image by filename through the same
+     * disk-then-classpath fallback as the constructor, returning null on a miss.
+     * Provided so directional subclasses can resolve their back/side art (and
+     * try alternate spellings) and hand the result to setDirectionalFrames().
+     */
+    protected BufferedImage loadFrame(String filename) {
+        return loadImage(filename);
+    }
+
+    /*
+     * Picks the BufferedImage to paint for the current heading: the back art
+     * when facing up, the side art (or base) when moving horizontally, and the
+     * front art otherwise. Falls back to the base image whenever a specialized
+     * frame has not been supplied, so a directional sprite is never blank.
+     */
+    private BufferedImage facingFrame() {
+        if (!isDirectional()) {
+            return this.image;
+        }
+        if (this.dirRow < 0) {
+            // Facing up (away from the viewer): show the back of the character.
+            return this.backFrame != null ? this.backFrame : this.image;
+        }
+        if (this.dirRow == 0 && this.dirCol != 0) {
+            // Moving sideways: prefer dedicated side art if it was drawn.
+            return this.sideFrame != null ? this.sideFrame : this.image;
+        }
+        // Facing down (toward the viewer) or at rest: show the front.
+        return this.image;
+    }
+
+    /*
+     * True when a directional sprite is moving left and no dedicated left-facing
+     * art exists, so draw() paints the base frame horizontally mirrored as a
+     * right-facing side stand-in. Returns false once side art is supplied (the
+     * sideFrame is used directly) or for any other heading.
+     */
+    private boolean needsHorizontalMirror() {
+        return isDirectional() && this.dirRow == 0 && this.dirCol < 0
+               && this.sideFrame == null;
     }
 
     /*

@@ -4,7 +4,7 @@ A Java Swing Game where you, an RA, must catch the "South Hall Smoker" on each f
 ### Setup  
   
 Install:   
-- JDK  
+- JDK version 27   
 -  `junit-platform-console-standalone-1.14.3.jar`  
   
 Usage:   
