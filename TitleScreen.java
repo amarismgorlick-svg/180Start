@@ -149,7 +149,7 @@ class TitleScreen extends JPanel {
             return null;
         }
         final BufferedImage portrait = img;
-        final int size = 150;
+        final int size = 135;
         // Upscale the small pixel-art nearest-neighbour so it stays crisp.
         JLabel photo = new JLabel() {
             @Override
@@ -230,8 +230,9 @@ class TitleScreen extends JPanel {
 
         int r = 1;
         for (String[] ctrl : CONTROLS) {
-            JLabel line = new JLabel("<html><b>" + ctrl[0]
-                    + "</b>&nbsp;-&nbsp;" + ctrl[1] + "</html>");
+            JLabel line = new JLabel("<html><div style='width:" + CONTENT_WIDTH
+                    + "px;text-align:center;'><b>" + ctrl[0]
+                    + "</b>&nbsp;-&nbsp;" + ctrl[1] + "</div></html>");
             line.setFont(ctrlFont);
             line.setForeground(INK);
             line.setHorizontalAlignment(SwingConstants.CENTER);

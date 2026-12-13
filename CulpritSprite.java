@@ -6,31 +6,37 @@ import java.util.Random;
  * advanced one tile per throttle tick by the game loop via the inherited
  * PixelSprite.tryMoveToRandomWalkableNeighbor(). This subclass OVERRIDES that
  * method so the culprit does not wander blindly: once the RA player is wired in
- * (setPlayer), it instead flees along a shortest route around the walls that
- * trends away from the player.
+ * (setPlayer), it flees when threatened but otherwise patrols normally.
  *
  * The "twist" works like this:
  *   1. GameGrid.distanceField(playerRow, playerCol) runs a breadth-first search
  *      from the player's tile, giving every walkable cell its true shortest
  *      number of steps from the player (walls and unreachable cells get -1).
- *   2. Distance is the HARD priority: the culprit only considers neighbours that
- *      keep it at least as far from the player as it is now (dist >= current),
- *      so it always trends AWAY. Among those it prefers the most OPEN cell
- *      (highest walkable degree) so it steers clear of dead-end pockets, then
- *      avoids simply reversing the way it came, then breaks remaining ties at
- *      random. Crucially, openness is only ever a TIE-BREAKER between
- *      equal-distance options — it can never outweigh actually running away.
- *      (An earlier version added openness*4 to the distance score, which let a
- *      sidestep toward a junction outrank a step away from the RA, so the
- *      culprit orbited open cells instead of fleeing. Lexicographic ordering
- *      fixes that.)
- *   3. When no neighbour preserves distance (genuinely cornered), it takes the
- *      least-bad one (maximum distance), again preferring openness then
- *      momentum, so it retreats down the corridor rather than freezing.
+ *   2. ROAM vs FLEE: when the player is farther than THREAT_RADIUS steps away the
+ *      culprit ROAMS: a momentum-biased random walk that keeps going straight and
+ *      only turns at junctions or reverses at dead ends. This carries it across
+ *      the whole map instead of hovering where it started. (An earlier version
+ *      forbade any step that closed on the player, but that pinned the culprit to
+ *      a single distance-ring, so it barely wandered.) Only once the player closes
+ *      inside the threat radius does it switch to a hard flee.
+ *   3. When threatened, the culprit ranks its walkable neighbours with a STRICT
+ *      lexicographic comparison (never a weighted sum) so the metrics cannot
+ *      cancel each other out. Crucially it does NOT just take the greedy step
+ *      that pulls away fastest — that drove it headlong into corners, because
+ *      every step deeper into a dead end still "increases distance". Instead it
+ *      runs a short escape-runway LOOK-AHEAD on each candidate:
+ *        - RETREAT (some neighbour increases distance): rank by
+ *          (runway, openness, momentum), where runway = how many further steps
+ *          the neighbour can keep climbing the distance field before it dead-ends.
+ *          Corners score low, open floor scores high, so it flees somewhere it
+ *          can keep running rather than somewhere that traps it.
+ *        - BREAKOUT (cornered: no neighbour increases distance): rank by
+ *          (openness, momentum, distance) so it dives toward the most connected
+ *          cell to slip PAST the chaser instead of vibrating in a dead end.
  *
- * If the player is not set, shares the culprit's tile, or the culprit is fully
- * boxed in (no walkable neighbour at all), it falls back to the ordinary random
- * wander so it never freezes and the round always stays winnable.
+ * If the player is not set, shares the culprit's tile, is unreachable, or the
+ * culprit is fully boxed in (no walkable neighbour at all), it falls back to the
+ * ordinary random wander so it never freezes and the round stays winnable.
  *
  * Like the RA it is rendered with real, frame-based directional art: the base
  * image (Culprit.png) is the front shown when moving down, a separately drawn
@@ -55,6 +61,23 @@ class CulpritSprite extends PixelSprite {
     // instantly reversing back the way it came (momentum). -1 means "none yet".
     private int prevRow = -1;
     private int prevCol = -1;
+
+    // How close (in BFS steps) the RA must be before the culprit starts actively
+    // fleeing. Beyond this radius the culprit just roams the open map. This is the
+    // fix for the old "spins in a corner, never runs away" bug: a culprit that
+    // always maximised distance sprinted to the farthest cell (almost always a
+    // dead-end corner) LONG before the player arrived, then trapped itself there.
+    // By only reacting once the player is near, the culprit stays in open, central
+    // areas with plenty of escape routes, and then backs away when actually
+    // threatened — which reads as genuine fleeing. Raised to 12 so the culprit
+    // senses the RA from much farther away and starts moving off earlier, instead
+    // of waiting until the player is almost on top of it.
+    private static final int THREAT_RADIUS = 12;
+
+    // How many steps ahead the flee looks to measure an escape "runway" (how long
+    // a route keeps buying distance before it dead-ends). Kept small so the
+    // per-tick cost stays trivial and the culprit still reacts to a fast chaser.
+    private static final int RUNWAY_DEPTH = 10;
 
     /**
      * Constructs the culprit sprite on the first tile matching a spawn
@@ -137,23 +160,23 @@ class CulpritSprite extends PixelSprite {
             return super.tryMoveToRandomWalkableNeighbor();
         }
 
-        // Choose the neighbour with the best escape, ranking by a STRICT
-        // lexicographic tuple (distance, openness, momentum, random). Distance is
-        // the dominant key so the culprit always trends away from the RA first;
-        // openness only breaks ties between equal-distance neighbours (so it
-        // prefers a junction over a dead-end pocket when both move it the same
-        // number of tiles away); momentum avoids instantly reversing; and a final
-        // random tiebreak keeps the escape line lively. Because the comparison is
-        // lexicographic rather than a weighted sum, openness (range 1-4) can never
-        // outweigh a real step away (which moves the dominant distance key), which
-        // is what previously made the culprit orbit junctions instead of fleeing.
+        // The direction the culprit travelled on its previous move (used as its
+        // momentum heading). Undefined (-1,-1) until the first move.
+        int headingR = (prevRow >= 0) ? (myRow - prevRow) : -1;
+        int headingC = (prevCol >= 0) ? (myCol - prevCol) : -1;
+
+        // Gather the walkable neighbours we can reason about, each with its
+        // distance-from-player, its openness (degree), whether it avoids instantly
+        // reversing, and whether it continues straight along our heading.
         final int[][] deltas = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
-        int bestR = -1;
-        int bestC = -1;
-        int bestDist = Integer.MIN_VALUE;
-        int bestDeg = Integer.MIN_VALUE;
-        int bestFwd = Integer.MIN_VALUE; // 1 if not a reversal, 0 if reversing
-        int tieCount = 0;
+        int[] nbR = new int[4];
+        int[] nbC = new int[4];
+        int[] nbDist = new int[4];
+        int[] nbDeg = new int[4];
+        int[] nbFwd = new int[4];
+        int[] nbStraight = new int[4];
+        int[] nbRunway = new int[4];
+        int n = 0;
         for (int[] d : deltas) {
             int r = myRow + d[0];
             int c = myCol + d[1];
@@ -161,39 +184,42 @@ class CulpritSprite extends PixelSprite {
                 continue;
             }
             int nd = dist[r][c];
-            // Ignore neighbours unreachable from the player (e.g. walled off);
-            // they carry no escape-distance information.
+            // Ignore neighbours walled off from the player; they carry no escape
+            // distance information and would hide the culprit from a winnable chase.
             if (nd < 0) {
                 continue;
             }
-            int deg = walkableDegree(grid, r, c);
-            int fwd = (r == prevRow && c == prevCol) ? 0 : 1;
-            // Reservoir-sample cells tied on ALL of (dist, deg, fwd) so the final
-            // random tiebreak picks among genuinely equivalent escapes.
-            int cmp = compareEscape(nd, deg, fwd, bestDist, bestDeg, bestFwd);
-            if (cmp > 0) {
-                bestDist = nd;
-                bestDeg = deg;
-                bestFwd = fwd;
-                bestR = r;
-                bestC = c;
-                tieCount = 1;
-            } else if (cmp == 0) {
-                tieCount++;
-                if (rng.nextInt(tieCount) == 0) {
-                    bestR = r;
-                    bestC = c;
-                }
-            }
+            nbR[n] = r;
+            nbC[n] = c;
+            nbDist[n] = nd;
+            nbDeg[n] = walkableDegree(grid, r, c);
+            nbFwd[n] = (r == prevRow && c == prevCol) ? 0 : 1;
+            nbStraight[n] = (headingR >= 0 && d[0] == headingR && d[1] == headingC) ? 1 : 0;
+            // Look ahead to see how far this neighbour can keep fleeing before it
+            // runs out of room. This is what stops the culprit bolting into a corner.
+            nbRunway[n] = escapeRunway(grid, dist, r, c);
+            n++;
         }
 
-        // Boxed in (no usable neighbour): wander so we never sit still.
-        if (bestR < 0) {
+        if (n == 0) {
+            // Boxed in with no usable neighbour: wander so we never sit still.
             return super.tryMoveToRandomWalkableNeighbor();
         }
+
+        // Two regimes driven entirely by how close the RA is:
+        //   threatened (player within THREAT_RADIUS): flee along the escape route
+        //       with the longest runway, so it does not run into a dead end.
+        //   otherwise: momentum roam that keeps travelling across the open map.
+        int bestIdx = (here <= THREAT_RADIUS)
+                ? chooseFleeStep(here, nbDist, nbDeg, nbFwd, nbRunway, n)
+                : chooseRoamStep(nbDeg, nbFwd, nbStraight, n);
+
+        int chosenR = nbR[bestIdx];
+        int chosenC = nbC[bestIdx];
+
         // tryMove updates the facing heading and re-checks walkability, so the
         // flee keeps the culprit's directional animation working.
-        boolean moved = tryMove(bestR - myRow, bestC - myCol);
+        boolean moved = tryMove(chosenR - myRow, chosenC - myCol);
         if (moved) {
             // Remember where we were so the next tick can penalise reversing.
             prevRow = myRow;
@@ -203,20 +229,160 @@ class CulpritSprite extends PixelSprite {
     }
 
     /*
-     * Lexicographic compare of two escape candidates keyed by
-     * (distance, openness, momentum) — higher distance wins first, then higher
-     * openness, then non-reversal. Returns >0 if (aDist,aDeg,aFwd) is the better
-     * escape, <0 if (bDist,bDeg,bFwd) is, and 0 if they tie on all three keys.
+     * THREATENED behaviour: flee the player along the escape route with the
+     * longest RUNWAY, not merely the quickest single step.
+     *
+     * The old flee ranked retreats by immediate distance-from-player. That is what
+     * drove the culprit into corners: every step deeper into a dead end still
+     * "increases distance", so it fled right into the pocket the RA then trapped.
+     * Whenever ANY neighbour steps away from the player, the culprit is forced to
+     * take one (it must never drift closer when an escape exists) — this is the
+     * direct fix for "sometimes it doesn't even move away when I'm near". Among
+     * the stepping-away options it then ranks by
+     *   (runway, openness, momentum)
+     * where runway (see escapeRunway) counts how many further steps the route can
+     * keep climbing the distance field before dead-ending. A corner scores a tiny
+     * runway and an open floor scores a big one, so it picks an escape it can keep
+     * running down rather than the nearest dead end. Only when EVERY neighbour
+     * approaches (truly cornered) does it BREAK OUT by (openness, momentum,
+     * distance), diving for the most connected cell to slip past the chaser.
+     *
+     * Exact ties are reservoir-sampled so the escape line stays lively and
+     * non-deterministic. Returns the chosen index into the neighbour arrays.
      */
-    private static int compareEscape(int aDist, int aDeg, int aFwd,
-                                     int bDist, int bDeg, int bFwd) {
-        if (aDist != bDist) {
-            return Integer.compare(aDist, bDist);
+    private int chooseFleeStep(int here, int[] nbDist, int[] nbDeg, int[] nbFwd,
+                               int[] nbRunway, int n) {
+        int maxDist = Integer.MIN_VALUE;
+        for (int i = 0; i < n; i++) {
+            if (nbDist[i] > maxDist) {
+                maxDist = nbDist[i];
+            }
         }
-        if (aDeg != bDeg) {
-            return Integer.compare(aDeg, bDeg);
+        boolean canRetreat = maxDist > here;
+
+        int bestIdx = -1;
+        int tieSeen = 0;
+        int[] ka = new int[4];
+        int[] kb = new int[4];
+        for (int i = 0; i < n; i++) {
+            if (canRetreat) {
+                // First key = does this step move AWAY (distance strictly greater).
+                // It dominates, so the culprit always backs off when it can; the
+                // remaining keys then choose the SAFEST (longest-runway) retreat.
+                ka[0] = (nbDist[i] > here) ? 1 : 0;
+                ka[1] = nbRunway[i];
+                ka[2] = nbDeg[i];
+                ka[3] = nbFwd[i];
+            } else {
+                // Cornered: no way to gain distance, so push for the hub.
+                ka[0] = nbDeg[i];
+                ka[1] = nbFwd[i];
+                ka[2] = nbDist[i];
+                ka[3] = nbRunway[i];
+            }
+            if (bestIdx < 0) {
+                bestIdx = i;
+                tieSeen = 1;
+                continue;
+            }
+            if (canRetreat) {
+                kb[0] = (nbDist[bestIdx] > here) ? 1 : 0;
+                kb[1] = nbRunway[bestIdx];
+                kb[2] = nbDeg[bestIdx];
+                kb[3] = nbFwd[bestIdx];
+            } else {
+                kb[0] = nbDeg[bestIdx];
+                kb[1] = nbFwd[bestIdx];
+                kb[2] = nbDist[bestIdx];
+                kb[3] = nbRunway[bestIdx];
+            }
+            int cmp = Integer.compare(ka[0], kb[0]);
+            if (cmp == 0) cmp = Integer.compare(ka[1], kb[1]);
+            if (cmp == 0) cmp = Integer.compare(ka[2], kb[2]);
+            if (cmp == 0) cmp = Integer.compare(ka[3], kb[3]);
+            if (cmp > 0) {
+                bestIdx = i;
+                tieSeen = 1;
+            } else if (cmp == 0) {
+                tieSeen++;
+                if (rng.nextInt(tieSeen) == 0) {
+                    bestIdx = i;
+                }
+            }
         }
-        return Integer.compare(aFwd, bFwd);
+        return bestIdx;
+    }
+
+    /*
+     * ROAM behaviour (player out of threat radius): a momentum-biased walk that
+     * keeps travelling in the current direction, only turning at junctions and
+     * reversing at dead ends. Straight-ahead moves are weighted highest so the
+     * culprit actually crosses the map instead of dawdling; an open corridor (a
+     * neighbour with more exits) is nudged above a dead-end tip; reversing the way
+     * it just came is strongly de-weighted (but never forbidden, so a cul-de-sac
+     * still lets it back out). The result is smooth long patrols that cover the
+     * whole floor. It may pass near the player while roaming — that is fine, since
+     * the moment the RA closes inside THREAT_RADIUS the flee logic takes over and
+     * the runway-aware escape keeps it out of traps.
+     * Returns the chosen index into the neighbour arrays.
+     */
+    private int chooseRoamStep(int[] nbDeg, int[] nbFwd, int[] nbStraight, int n) {
+        int[] w = new int[n];
+        int total = 0;
+        for (int i = 0; i < n; i++) {
+            int base = 10;            // travelling straight is the strong default
+            if (nbStraight[i] == 0) {
+                base = 4;             // a turn is allowed but less likely
+            }
+            base += nbDeg[i];         // prefer roomier neighbours (avoid pockets)
+            if (nbFwd[i] == 0) {
+                base = 1;             // almost never instantly reverse course
+            }
+            w[i] = base;
+            total += base;
+        }
+        int roll = rng.nextInt(total);
+        for (int i = 0; i < n; i++) {
+            roll -= w[i];
+            if (roll < 0) {
+                return i;
+            }
+        }
+        return n - 1;
+    }
+
+    /*
+     * Escape RUNWAY: from cell (startRow, startCol), how many further steps can the
+     * culprit keep taking that INCREASE its distance-from-player before it runs out
+     * of uphill room? We walk the BFS distance field greedily uphill (always to the
+     * reachable neighbour with the greatest distance), counting steps, and stop when
+     * no neighbour is farther away (we have reached a local maximum / dead end) or
+     * after RUNWAY_DEPTH steps. A high runway means "I can keep fleeing from here";
+     * a low runway means "this route traps me soon". The cell we are evaluating is
+     * assumed already visited (we arrive on it), so the distance only ever grows.
+     */
+    private int escapeRunway(GameGrid grid, int[][] dist, int startRow, int startCol) {
+        int r = startRow;
+        int c = startCol;
+        int cur = dist[r][c];
+        int runway = 0;
+        while (runway < RUNWAY_DEPTH) {
+            int bestR = -1;
+            int bestC = -1;
+            int bestD = cur;
+            if (grid.isWalkable(r - 1, c) && dist[r - 1][c] > bestD) { bestD = dist[r - 1][c]; bestR = r - 1; bestC = c; }
+            if (grid.isWalkable(r + 1, c) && dist[r + 1][c] > bestD) { bestD = dist[r + 1][c]; bestR = r + 1; bestC = c; }
+            if (grid.isWalkable(r, c - 1) && dist[r][c - 1] > bestD) { bestD = dist[r][c - 1]; bestR = r; bestC = c - 1; }
+            if (grid.isWalkable(r, c + 1) && dist[r][c + 1] > bestD) { bestD = dist[r][c + 1]; bestR = r; bestC = c + 1; }
+            if (bestR < 0) {
+                break; // no farther neighbour: this route dead-ends here
+            }
+            runway++;
+            r = bestR;
+            c = bestC;
+            cur = bestD;
+        }
+        return runway;
     }
 
     /*
